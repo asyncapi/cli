@@ -51,12 +51,12 @@ elif [[ -n "$CLI_VERSION" && ! "$CLI_VERSION" == "latest" ]]; then
     echo -e "${BLUE}AsyncAPI CLI already installed:${NC}" "$CLI_VERSION" "...skipping"
   else 
     echo -e "${BLUE}Installing AsyncAPI CLI:${NC}" "$CLI_VERSION"
-    npm install -g @asyncapi/cli@$CLI_VERSION
+    pnpm add --global @asyncapi/cli@$CLI_VERSION --ignore-scripts
   fi
 else
   if [[ -z $(command -v -- asyncapi) ]]; then
     echo -e "${RED}No CLI installation found. Installing the latest one"
-    npm install -g @asyncapi/cli
+    pnpm add --global @asyncapi/cli --ignore-scripts
   fi
   echo -e "${BLUE}CLI version:${NC}" "latest"
 fi

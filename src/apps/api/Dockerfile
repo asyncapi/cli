@@ -2,7 +2,8 @@
 FROM node:24-alpine AS base
 
 # Install required system packages
-RUN apk add --update nghttp2
+RUN apk add --update nghttp2 \
+  && corepack enable
 
 # ---- Build stage ----
 FROM base AS build
@@ -10,11 +11,11 @@ FROM base AS build
 WORKDIR /app
 
 # 1. Copy package files + workspace packages first (needed to resolve the "*" workspace dependency)
-COPY package*.json ./
+COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 COPY ./packages ./packages
 
 # 2. Install dependencies (cached unless package*.json / packages change)
-RUN npm install --ignore-scripts
+RUN pnpm install --frozen-lockfile --ignore-scripts
 
 # 3. Copy the rest of the application code
 COPY ./assets ./assets
@@ -25,10 +26,10 @@ COPY openapi.yaml ./
 COPY *.json ./
 
 # 4. Build workspace libraries before api:build compiles commands that import them
-RUN npm run optimizer:build
-RUN npm run diff:build
-RUN npm run bundler:build
-RUN npm run api:build
+RUN pnpm optimizer:build
+RUN pnpm diff:build
+RUN pnpm bundler:build
+RUN pnpm api:build
 
 # ---- Templates stage ----
 FROM base AS templates
@@ -54,7 +55,7 @@ RUN addgroup -g 1001 -S nodejs \
 COPY --from=build /app/lib ./lib
 
 # Copy package files
-COPY --from=build /app/package*.json ./
+COPY --from=build /app/package.json /app/pnpm-lock.yaml /app/pnpm-workspace.yaml ./
 
 # Copy workspace packages (built @asyncapi/optimizer and @asyncapi/diff) so "*" workspace dependencies resolve
 COPY --from=build /app/packages ./packages
@@ -63,10 +64,8 @@ COPY --from=build /app/packages ./packages
 COPY --from=build /app/scripts ./scripts
 
 # Install production deps, then remove heavy ones
-RUN npm ci --omit=dev --ignore-scripts \
-  && npm uninstall @asyncapi/studio next \
-  && npm cache clean --force \
-  && npm prune --production
+RUN pnpm install --prod --frozen-lockfile --ignore-scripts \
+  && pnpm store prune
 
 # Copy globally installed templates from templates stage
 COPY --from=templates /usr/local/lib/node_modules /usr/local/lib/node_modules

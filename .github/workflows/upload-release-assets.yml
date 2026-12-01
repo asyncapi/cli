@@ -20,25 +20,25 @@ jobs:
       matrix:
         include:
           - os: ubuntu-latest
-            npm_script: pack:linux
+            pnpm_script: pack:linux
             dist_folder: deb
             extension: deb
           - os: ubuntu-latest
-            npm_script: pack:tarballs
+            pnpm_script: pack:tarballs
             dist_folder: tar
             extension: tar.gz
           - os: ubuntu-latest
-            npm_script: pack:tarballs:alpine
+            pnpm_script: pack:tarballs:alpine
             dist_folder: tar
             extension: alpine.tar.gz
             container: 'node:24-alpine'
             alpine: true
           - os: ubuntu-latest
-            npm_script: pack:windows
+            pnpm_script: pack:windows
             dist_folder: win32
             extension: x64.exe
           - os: macos-latest
-            npm_script: pack:macos
+            pnpm_script: pack:macos
             dist_folder: macos
             extension: '*.pkg'
     
@@ -62,19 +62,16 @@ jobs:
         run: |
           git config --global --add safe.directory "$GITHUB_WORKSPACE"
 
-      - name: Check package-lock version
-        if: matrix.container == ''
-        uses: asyncapi/.github/.github/actions/get-node-version-from-package-lock@master
-        id: lockversion
-        with:
-          node-version: ${{ vars.NODE_VERSION }}
+      - name: Set up pnpm
+        uses: pnpm/action-setup@0977fd99725f1db4007ccb2928dbb4e90d06cc86 # v6
 
       - name: Setup Node.js
         if: matrix.container == ''
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
         with:
-          node-version: ${{ steps.lockversion.outputs.version }}
-          package-manager-cache: false
+          node-version: 24
+          cache: 'pnpm'
+          cache-dependency-path: pnpm-lock.yaml
 
       - name: Get version from package.json
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
@@ -89,23 +86,19 @@ jobs:
               throw new Error('Installer source does not match a stable CLI release tag');
             }
             core.setOutput('version', packageJsonVersion);
-      - if: matrix.npm_script == 'pack:windows'
+      - if: matrix.pnpm_script == 'pack:windows'
         #fix for windows build issue #1433
         name: Install p7zip-full nsis
         run: sudo apt-get install -y p7zip-full nsis
 
-      - name: Install npm for Windows installer builds
-        if: matrix.npm_script == 'pack:windows'
-        run: npm install --global npm@11.19.1 --ignore-scripts --no-audit --no-fund
-
       - name: Install dependencies
-        run: npm ci
+        run: pnpm install --frozen-lockfile
       - name: Build project
         shell: bash
-        run: npm run prepublishOnly
+        run: pnpm prepublishOnly
       - name: Assets generation
         shell: bash
-        run: npm run ${{ matrix.npm_script }}
+        run: pnpm ${{ matrix.pnpm_script }}
       
       - name: Update release
         uses: softprops/action-gh-release@efb35369e0ad2afab669f228072c1b0d510eae64 # v3.0.3

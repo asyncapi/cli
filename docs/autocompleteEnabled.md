@@ -41,7 +41,7 @@ If the automatic setup does not work or if you need to enable autocomplete manua
    If you are working with the CLI project locally, you need to build it first:
    ```sh
    npm install
-   npm run build
+   pnpm build
    ```
 
 2. **Run the autocomplete command manually:**

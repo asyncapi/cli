@@ -153,7 +153,7 @@ HTTP Request → Express → Controller → Domain Service → HTTP Response
 
 ## Workspace packages (monorepo)
 
-This repository is an npm-workspaces + [Turborepo](https://turbo.build/) monorepo. The root package is
+This repository is an ppnpm workspaces + [Turborepo](https://turbo.build/) monorepo. The root package is
 `@asyncapi/cli` (still published from the repo root). `workspaces` includes both `"."` and `packages/*`
 so Changesets versions the CLI the same way it does today (`npx changeset` → select `@asyncapi/cli`)
 and also versions workspace packages such as `@asyncapi/optimizer`, `@asyncapi/diff`, and `@asyncapi/bundler`. Additional publishable packages live under `packages/*`:
@@ -165,5 +165,5 @@ and also versions workspace packages such as `@asyncapi/optimizer`, `@asyncapi/d
 | `@asyncapi/bundler` | `packages/bundler/` | The bundler library used by `asyncapi bundle`, preview, and `POST /bundle`. Published independently to npm; the CLI depends on it via the workspace (`"@asyncapi/bundler": "*"`). |
 
 Turbo orders builds so `@asyncapi/optimizer`, `@asyncapi/diff`, and `@asyncapi/bundler` are built before the root CLI (whose build compiles the
-commands that import them). Use `npm run optimizer:build` / `npm run optimizer:test`, `npm run diff:build` / `npm run diff:test`, and `npm run bundler:build` / `npm run bundler:test` to work on them
+commands that import them). Use `pnpm optimizer:build` / `pnpm optimizer:test`, `pnpm diff:build` / `pnpm diff:test`, and `pnpm bundler:build` / `pnpm bundler:test` to work on them
 in isolation. Specs: [`docs/optimizer/spec.md`](https://github.com/asyncapi/cli/blob/master/docs/optimizer/spec.md), [`docs/diff/spec.md`](https://github.com/asyncapi/cli/blob/master/docs/diff/spec.md), [`docs/bundler/spec.md`](https://github.com/asyncapi/cli/blob/master/docs/bundler/spec.md).

@@ -18,8 +18,8 @@ also shipped **optimizer v2**, a deliberate breaking change for people who use t
 
 - **Monorepo** — one git repo containing multiple publishable packages (here: root `@asyncapi/cli` plus
   `packages/optimizer`).
-- **npm workspaces** — the feature that symlinks local packages together, so the CLI's
-  `"@asyncapi/optimizer": "*"` resolves to `packages/optimizer/` on disk instead of downloading from npm.
+- **pnpm workspaces** — the `pnpm-workspace.yaml` configuration links local packages, so the CLI's
+  `"@asyncapi/optimizer": "workspace:*"` resolves to `packages/optimizer/` on disk instead of downloading from npm.
 - **Turborepo (`turbo`)** — orders builds/tests across packages (builds the optimizer before the CLI that
   imports it).
 - **peerDependency** — a dependency the consumer must install themselves. In v2, `@asyncapi/parser` is a peer of
@@ -87,10 +87,10 @@ publish from this repo.
 
 ```bash
 npm install                 # links the workspace
-npm run optimizer:build     # build just the optimizer
-npm run optimizer:test      # test just the optimizer
-npm test                    # optimizer + CLI + GitHub Action tests (PR CI)
-npm run build               # full CLI build (builds optimizer first)
+pnpm optimizer:build     # build just the optimizer
+pnpm optimizer:test      # test just the optimizer
+pnpm test                    # optimizer + CLI + GitHub Action tests (PR CI)
+pnpm build               # full CLI build (builds optimizer first)
 ```
 
 ## References
