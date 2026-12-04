@@ -26,7 +26,7 @@
     "@asyncapi/optimizer": "^2.0.1",
     "@asyncapi/parser": "^3.6.2",
     "@asyncapi/problem": "^1.0.0",
-    "@asyncapi/protobuf-schema-parser": "^3.8.3",
+    "@asyncapi/protobuf-schema-parser": "^4.0.1",
     "@asyncapi/raml-dt-schema-parser": "^4.0.24",
     "@clack/prompts": "^0.11.0",
     "@oclif/core": "^4.8.0",
@@ -61,6 +61,8 @@
     "@asyncapi/minimaltemplate": "./test/fixtures/minimaltemplate",
     "@asyncapi/newtemplate": "./test/fixtures/newtemplate",
     "@asyncapi/studio": "^1.2.0",
+    "@changesets/changelog-git": "0.2.1",
+    "@changesets/cli": "2.29.8",
     "@eslint/js": "^9.39.2",
     "@oclif/test": "^3.2.15",
     "@types/archiver": "^7.0.0",
@@ -102,9 +104,7 @@
     "tsc-alias": "^1.8.16",
     "tsconfig-paths": "^4.2.0",
     "turbo": "^2.9.14",
-    "typescript": "^5.9.3",
-    "@changesets/cli": "2.29.8",
-    "@changesets/changelog-git": "0.2.1"
+    "typescript": "^5.9.3"
   },
   "engines": {
     "node": ">=24.11.0"
