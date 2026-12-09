@@ -23,6 +23,7 @@ import path from 'node:path';
 import { describeSource, listFiles } from '@cli/internal/output/source';
 import type { StructuredOutput } from '@cli/internal/output/types';
 import { parseGeneratorFlags } from '@utils/generate/flags';
+import { verifyOutputDirectory } from '@utils/generate/outputSafety';
 
 export interface GeneratorOptions {
   forceWrite: boolean;
@@ -113,6 +114,12 @@ export abstract class BaseGeneratorCommand extends Command {
     return genOption;
   }
 
+  protected async verifySafeOutputDirectory(output: string | undefined, forceWrite: boolean): Promise<void> {
+    if (!forceWrite && output) {
+      await verifyOutputDirectory(output);
+    }
+  }
+
   protected async generate(
     asyncapi: string | undefined,
     template: string,
@@ -122,6 +129,11 @@ export abstract class BaseGeneratorCommand extends Command {
     interactive = true
   ): Promise<void> {
     const specification = await this.loadSpecificationSafely(asyncapi);
+    const v3NotSupported = this.generatorService.checkV3NotSupported(specification, template);
+    if (v3NotSupported) {
+      throw new GeneratorError(new Error(v3NotSupported));
+    }
+    await this.verifySafeOutputDirectory(output, options.forceWrite);
     
     const result = await this.generatorService.generate(
       specification,
@@ -214,7 +226,7 @@ export abstract class BaseGeneratorCommand extends Command {
       code = CLI_ERROR_CODES.GENERATOR_HOOK_INVALID;
     } else if ((/invalid --map-base-url|base url mapping/i).test(message)) {
       code = CLI_ERROR_CODES.GENERATOR_BASE_URL_MAPPING_INVALID;
-    } else if ((/git repository with unstaged|output.*unsafe|not empty dir/i).test(message)) {
+    } else if ((/git repository with unstaged|output.*unsafe|not (?:an )?empty dir/i).test(message)) {
       code = CLI_ERROR_CODES.GENERATION_OUTPUT_UNSAFE;
     } else if ((/unsupported.*language|generation for .*not yet available/i).test(message)) {
       code = CLI_ERROR_CODES.GENERATION_LANGUAGE_UNSUPPORTED;
@@ -262,6 +274,23 @@ export abstract class BaseGeneratorCommand extends Command {
     const genOption = this.buildGenOption(flags, parsedFlags);
     const specification = await this.loadSpecificationSafely(asyncapi);
     this.specFile = specification;
+
+    const v3NotSupported = this.generatorService.checkV3NotSupported(specification, template);
+    if (v3NotSupported) {
+      if (json) {
+        throw this.generationError(new Error(v3NotSupported));
+      }
+      throw new GeneratorError(new Error(v3NotSupported));
+    }
+
+    try {
+      await this.verifySafeOutputDirectory(output, options.forceWrite);
+    } catch (error) {
+      if (json) {
+        throw this.generationError(error);
+      }
+      throw new GeneratorError(error as Error);
+    }
 
     const result = await this.generatorService.generate(
       specification,

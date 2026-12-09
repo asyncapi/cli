@@ -65,7 +65,7 @@ export class GeneratorService extends BaseService {
     return `${yellow('Check out your shiny new generated files at ') + magenta(output) + yellow('.')}\n\n`;
   }
 
-  private checkV3NotSupported(asyncapi: Specification, template: string) {
+  checkV3NotSupported(asyncapi: Specification, template: string): string | undefined {
     if (asyncapi.isAsyncAPI3()) {
       const v3IssueLink = this.verifyTemplateSupportForV3(template);
       if (v3IssueLink !== undefined) {
