@@ -1,3 +1,4 @@
+
 import { execFile } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import * as fs from 'node:fs/promises';
@@ -14,12 +15,17 @@ interface GitStatusEntry {
 
 interface ExecFileError extends Error {
   code?: number | string;
+  stderr?: string;
 }
 
 async function runGit(cwd: string, args: string[]): Promise<string> {
   const { stdout } = await execFileAsync('git', ['-C', cwd, ...args], {
     encoding: 'utf8',
     maxBuffer: GIT_MAX_BUFFER,
+    env: {
+      ...process.env,
+      LC_MESSAGES: 'C',
+    },
   });
   return stdout;
 }
@@ -30,16 +36,33 @@ async function getGitRepoRoot(dir: string): Promise<string | undefined> {
     return topLevel.trim();
   } catch (error) {
     const execError = error as ExecFileError;
-    if (execError.code === 'ENOENT' || typeof execError.code === 'number') {
+    const errorOutput = `${execError.stderr ?? ''}\n${execError.message}`;
+
+    if (
+      execError.code === 'ENOENT' ||
+      (execError.code === 128 &&
+  (/not a git repository \(or any/i).test(errorOutput))
+    ) {
       return undefined;
     }
+
     throw error;
   }
 }
 
+function escapesRepository(relativePath: string): boolean {
+  return (
+    !relativePath ||
+    relativePath === '.' ||
+    relativePath === '..' ||
+    relativePath.startsWith(`..${path.sep}`) ||
+    path.isAbsolute(relativePath)
+  );
+}
+
 async function isGitIgnored(repoRoot: string, targetDir: string): Promise<boolean> {
   const relativePath = path.relative(repoRoot, targetDir);
-  if (!relativePath || relativePath === '.' || relativePath.startsWith('..')) {
+  if (escapesRepository(relativePath)) {
     return false;
   }
 

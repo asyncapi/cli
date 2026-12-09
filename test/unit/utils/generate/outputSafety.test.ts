@@ -170,6 +170,32 @@ describe('verifyOutputDirectory()', () => {
       await verifyOutputDirectory(path.join(tmpRoot, 'generated'));
       await verifyOutputDirectory(path.join(tmpRoot, 'generated', 'nested'));
     });
+
+    it('allows an ignored directory whose name begins with ".." such as "..cache"', async () => {
+      initGitRepo(tmpRoot);
+      fs.writeFileSync(path.join(tmpRoot, '.gitignore'), '..cache/\n');
+      runGit(tmpRoot, ['add', '.gitignore']);
+      runGit(tmpRoot, ['commit', '-m', 'Ignore ..cache dir']);
+
+      // Make repository dirty outside ..cache/.
+      fs.writeFileSync(path.join(tmpRoot, 'README.md'), 'dirty working tree\n');
+
+      await verifyOutputDirectory(path.join(tmpRoot, '..cache'));
+      await verifyOutputDirectory(path.join(tmpRoot, '..cache', 'out'));
+    });
+
+    it('propagates git errors other than "not a git repository"', async () => {
+      fs.writeFileSync(path.join(tmpRoot, '.git'), 'invalid-gitfile-format\n');
+
+      let caught: Error | undefined;
+      try {
+        await verifyOutputDirectory(tmpRoot);
+      } catch (err) {
+        caught = err as Error;
+      }
+      expect(caught).to.be.an('error');
+      expect(caught?.message).to.match(/invalid gitfile format/i);
+    });
   });
 
   describe('watch mode re-verification', () => {
