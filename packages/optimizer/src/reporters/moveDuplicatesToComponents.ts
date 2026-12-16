@@ -29,6 +29,57 @@ const reserveUniqueTarget = (
   }
 }
 
+const isSkippableOutsideComponent = (
+  component: OptimizableComponent,
+  handledPaths: Set<string>
+): boolean => {
+  return (
+    handledPaths.has(component.path) ||
+    (!component.component?.['x-origin'] && isArrayIndexPath(component.path))
+  )
+}
+
+const collectDuplicateGroup = (
+  component: OptimizableComponent,
+  candidates: OptimizableComponent[],
+  groupType: string,
+  existingComponentPaths: Set<string>,
+  usedTargets: Set<string>,
+  handledPaths: Set<string>,
+  resultElements: ReportElement[]
+): void => {
+  let assignedTarget: string | undefined
+  for (const compareComponent of candidates) {
+    if (
+      isSkippableOutsideComponent(compareComponent, handledPaths) ||
+      !isEqual(component.component, compareComponent.component, false)
+    ) {
+      continue
+    }
+    if (!assignedTarget) {
+      const componentName = getComponentName(component)
+      assignedTarget = reserveUniqueTarget(
+        groupType,
+        componentName,
+        existingComponentPaths,
+        usedTargets
+      )
+      resultElements.push({
+        path: component.path,
+        action: Action.Move,
+        target: assignedTarget,
+      })
+      handledPaths.add(component.path)
+    }
+    resultElements.push({
+      path: compareComponent.path,
+      action: Action.Reuse,
+      target: assignedTarget,
+    })
+    handledPaths.add(compareComponent.path)
+  }
+}
+
 /**
  *
  * @param optimizableComponentGroup all AsyncAPI Specification-valid components that you want to analyze for duplicates.
@@ -47,45 +98,18 @@ const findDuplicateComponents = (
   const resultElements: ReportElement[] = []
 
   for (const [index, component] of outsideComponentsSection.entries()) {
-    if (
-      handledPaths.has(component.path) ||
-      (!component.component?.['x-origin'] && isArrayIndexPath(component.path))
-    ) {
+    if (isSkippableOutsideComponent(component, handledPaths)) {
       continue
     }
-    let assignedTarget: string | undefined
-    for (const compareComponent of outsideComponentsSection.slice(index + 1)) {
-      if (
-        handledPaths.has(compareComponent.path) ||
-        (!compareComponent.component?.['x-origin'] && isArrayIndexPath(compareComponent.path))
-      ) {
-        continue
-      }
-      if (!isEqual(component.component, compareComponent.component, false)) {
-        continue
-      }
-      if (!assignedTarget) {
-        const componentName = getComponentName(component)
-        assignedTarget = reserveUniqueTarget(
-          optimizableComponentGroup.type,
-          componentName,
-          existingComponentPaths,
-          usedTargets
-        )
-        resultElements.push({
-          path: component.path,
-          action: Action.Move,
-          target: assignedTarget,
-        })
-        handledPaths.add(component.path)
-      }
-      resultElements.push({
-        path: compareComponent.path,
-        action: Action.Reuse,
-        target: assignedTarget,
-      })
-      handledPaths.add(compareComponent.path)
-    }
+    collectDuplicateGroup(
+      component,
+      outsideComponentsSection.slice(index + 1),
+      optimizableComponentGroup.type,
+      existingComponentPaths,
+      usedTargets,
+      handledPaths,
+      resultElements
+    )
   }
   debug(
     'duplicte %s: %O',

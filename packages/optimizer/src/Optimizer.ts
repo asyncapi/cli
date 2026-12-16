@@ -182,51 +182,54 @@ export class Optimizer {
     }
   }
 
-  private applyReport(changes: ReportElement[]): void {
-    const debug = Debug('optimizer:applyReport')
-    for (const change of changes) {
-      if (!hasParent(change, this.outputObject)) {
-        continue
+  private applyChange(change: ReportElement, debug: Debug.Debugger): void {
+    const sourceTokens = parsePathTokens(change.path)
+    switch (change.action) {
+      case Action.Move: {
+        if (!change.target) {
+          break
+        }
+        const targetTokens = parsePathTokens(change.target)
+        const value = getAtPath(this.outputObject, sourceTokens)
+        if (value === undefined) {
+          break
+        }
+        setAtPath(this.outputObject, targetTokens, value)
+        setAtPath(this.outputObject, sourceTokens, {
+          $ref: encodeJsonPointer(targetTokens),
+        })
+        debug('moved %s to %s', change.path, change.target)
+        break
       }
-      const sourceTokens = parsePathTokens(change.path)
-      switch (change.action) {
-        case Action.Move: {
-          if (!change.target) {
-            break
-          }
-          const targetTokens = parsePathTokens(change.target)
-          const value = getAtPath(this.outputObject, sourceTokens)
-          if (value === undefined) {
-            break
-          }
-          setAtPath(this.outputObject, targetTokens, value)
+
+      case Action.Reuse: {
+        if (!change.target) {
+          break
+        }
+        const targetTokens = parsePathTokens(change.target)
+        if (getAtPath(this.outputObject, targetTokens) !== undefined) {
           setAtPath(this.outputObject, sourceTokens, {
             $ref: encodeJsonPointer(targetTokens),
           })
-          debug('moved %s to %s', change.path, change.target)
-          break
         }
+        debug('%s reused %s', change.path, change.target)
+        break
+      }
 
-        case Action.Reuse: {
-          if (!change.target) {
-            break
-          }
-          const targetTokens = parsePathTokens(change.target)
-          if (getAtPath(this.outputObject, targetTokens) !== undefined) {
-            setAtPath(this.outputObject, sourceTokens, {
-              $ref: encodeJsonPointer(targetTokens),
-            })
-          }
-          debug('%s reused %s', change.path, change.target)
-          break
-        }
+      case Action.Remove:
+        unsetAtPath(this.outputObject, sourceTokens)
+        //if parent becomes empty after removing, parent should be removed as well.
+        this.removeEmptyParent(change.path)
+        debug('removed %s', change.path)
+        break
+    }
+  }
 
-        case Action.Remove:
-          unsetAtPath(this.outputObject, sourceTokens)
-          //if parent becomes empty after removing, parent should be removed as well.
-          this.removeEmptyParent(change.path)
-          debug('removed %s', change.path)
-          break
+  private applyReport(changes: ReportElement[]): void {
+    const debug = Debug('optimizer:applyReport')
+    for (const change of changes) {
+      if (hasParent(change, this.outputObject)) {
+        this.applyChange(change, debug)
       }
     }
   }

@@ -10,7 +10,7 @@ const isPlainObject = (value: unknown): value is Record<string, unknown> => {
 }
 
 const hasOwn = (container: Record<string, unknown>, key: string): boolean => {
-  return !UNSAFE_KEYS.has(key) && Object.prototype.hasOwnProperty.call(container, key)
+  return !UNSAFE_KEYS.has(key) && Object.hasOwn(container, key)
 }
 
 const getOwnProperty = (container: unknown, key: string): unknown => {
@@ -67,9 +67,9 @@ const unescapeSegment = (raw: string): string => {
 export const escapePathToken = (token: string): string => {
   return token
     .replace(/\\/g, '\\\\')
-    .replace(/\./g, '\\.')
-    .replace(/\[/g, '\\[')
-    .replace(/\]/g, '\\]')
+    .replace(/\./g, String.raw`\.`)
+    .replace(/\[/g, String.raw`\[`)
+    .replace(/\]/g, String.raw`\]`)
 }
 
 export const formatPath = (tokens: string[]): string => {
@@ -85,7 +85,7 @@ export const parsePathTokens = (pathStr: string): string[] => {
 
 export const isArrayIndexPath = (pathStr: string): boolean => {
   const segments = splitRawSegments(pathStr)
-  const lastSegment = segments[segments.length - 1] ?? ''
+  const lastSegment = segments.at(-1) ?? ''
   return /^\[\d+\]$/.test(lastSegment)
 }
 
@@ -139,8 +139,8 @@ export const setAtPath = (
     }
     current = next
   }
-  const leafKey = tokens[tokens.length - 1]
-  if (UNSAFE_KEYS.has(leafKey)) {
+  const leafKey = tokens.at(-1)
+  if (leafKey === undefined || UNSAFE_KEYS.has(leafKey)) {
     return
   }
   if (Array.isArray(current) && /^\d+$/.test(leafKey)) {
@@ -157,7 +157,10 @@ export const unsetAtPath = (root: Record<string, unknown>, tokens: string[]): vo
     return
   }
   const parent = getAtPath(root, tokens.slice(0, -1))
-  const leafKey = tokens[tokens.length - 1]
+  const leafKey = tokens.at(-1)
+  if (leafKey === undefined) {
+    return
+  }
   if (Array.isArray(parent) && /^\d+$/.test(leafKey)) {
     const idx = Number(leafKey)
     if (idx >= 0 && idx < parent.length) {
@@ -193,7 +196,10 @@ export const hasParent = (reportElement: ReportElement, asyncapiFile: unknown): 
   if (isPlainObject(current) && hasOwn(current, '$ref')) {
     return false
   }
-  const leafKey = tokens[tokens.length - 1]
+  const leafKey = tokens.at(-1)
+  if (leafKey === undefined) {
+    return false
+  }
   const leafValue = getOwnProperty(current, leafKey)
   if (leafValue === undefined) {
     return false
@@ -365,7 +371,7 @@ const getComponentName = (component: OptimizableComponent): string => {
     return String(component.component['x-origin']).split('/').reverse()[0]
   }
   const tokens = parsePathTokens(String(component.path))
-  return tokens[tokens.length - 1] ?? ''
+  return tokens.at(-1) ?? ''
 }
 
 export { compareComponents, isEqual, isInComponents, isInChannels, toJS, getComponentName }
