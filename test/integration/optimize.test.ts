@@ -206,6 +206,23 @@ describe('optimize', () => {
         fs.unlinkSync(optimizedFile);
         done();
       });
+
+    test
+      .stderr()
+      .stdout()
+      .command(['optimize', './test/fixtures/dummyspec/optimize-v3-allof.yml', '--no-tty', '-o', 'new-file'])
+      .it('optimizes AsyncAPI v3 allOf + $ref specs without emitting invalid schema refs', (ctx, done) => {
+        const optimizedFile = './test/fixtures/dummyspec/optimize-v3-allof_optimized.yml';
+        const optimizedDocument = fs.readFileSync(optimizedFile, 'utf8');
+
+        expect(ctx.stdout).to.contain(`✅ Success! Your optimized file has been created at ${optimizedFile}.`);
+        expect(ctx.stderr).to.equal('');
+        expect(optimizedDocument).to.not.contain('#/components/schemas/[');
+        expect(optimizedDocument).to.not.contain('#/components/schemas/a');
+        expect(optimizedDocument).to.contain('#/components/channels/A');
+        fs.unlinkSync(optimizedFile);
+        done();
+      });
   });
 
   describe('interactive terminal', () => {

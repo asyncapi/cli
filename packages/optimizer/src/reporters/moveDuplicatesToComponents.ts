@@ -1,8 +1,34 @@
 import { Action } from '../Optimizer'
-import { createReport, isEqual, isInComponents, getComponentName } from '../utils'
+import {
+  createReport,
+  formatPath,
+  getComponentName,
+  isArrayIndexPath,
+  isEqual,
+  isInComponents,
+} from '../utils'
 import { OptimizableComponent, OptimizableComponentGroup, ReportElement, Reporter } from 'types'
 import Debug from 'debug'
 const debug = Debug('reporter:moveDuplicatesToComponents')
+
+const reserveUniqueTarget = (
+  groupType: string,
+  baseName: string,
+  existingComponentPaths: Set<string>,
+  usedTargets: Set<string>
+): string => {
+  let suffix = 1
+  while (true) {
+    const candidateName = suffix === 1 ? baseName : `${baseName}_${suffix}`
+    const candidatePath = formatPath(['components', groupType, candidateName])
+    if (!existingComponentPaths.has(candidatePath) && !usedTargets.has(candidatePath)) {
+      usedTargets.add(candidatePath)
+      return candidatePath
+    }
+    suffix++
+  }
+}
+
 /**
  *
  * @param optimizableComponentGroup all AsyncAPI Specification-valid components that you want to analyze for duplicates.
@@ -14,38 +40,51 @@ const findDuplicateComponents = (
   const allComponents = optimizableComponentGroup.components
   const insideComponentsSection = allComponents.filter(isInComponents)
   const outsideComponentsSection = getOutsideComponents(allComponents, insideComponentsSection)
+  const existingComponentPaths = new Set(insideComponentsSection.map((item) => item.path))
+  const usedTargets = new Set<string>()
+  const handledPaths = new Set<string>()
 
   const resultElements: ReportElement[] = []
 
   for (const [index, component] of outsideComponentsSection.entries()) {
+    if (
+      handledPaths.has(component.path) ||
+      (!component.component?.['x-origin'] && isArrayIndexPath(component.path))
+    ) {
+      continue
+    }
+    let assignedTarget: string | undefined
     for (const compareComponent of outsideComponentsSection.slice(index + 1)) {
-      if (isEqual(component.component, compareComponent.component, false)) {
-        const existingResult = resultElements.find(
-          (reportElement) => component.path === reportElement.path
-        )
-        if (!existingResult) {
-          const componentName = getComponentName(component)
-          const target = `components.${optimizableComponentGroup.type}.${componentName}`
-          resultElements.push(
-            {
-              path: component.path,
-              action: Action.Move,
-              target,
-            },
-            {
-              path: compareComponent.path,
-              action: Action.Reuse,
-              target,
-            }
-          )
-        } else {
-          resultElements.push({
-            path: component.path,
-            action: Action.Reuse,
-            target: existingResult.target,
-          })
-        }
+      if (
+        handledPaths.has(compareComponent.path) ||
+        (!compareComponent.component?.['x-origin'] && isArrayIndexPath(compareComponent.path))
+      ) {
+        continue
       }
+      if (!isEqual(component.component, compareComponent.component, false)) {
+        continue
+      }
+      if (!assignedTarget) {
+        const componentName = getComponentName(component)
+        assignedTarget = reserveUniqueTarget(
+          optimizableComponentGroup.type,
+          componentName,
+          existingComponentPaths,
+          usedTargets
+        )
+        resultElements.push({
+          path: component.path,
+          action: Action.Move,
+          target: assignedTarget,
+        })
+        handledPaths.add(component.path)
+      }
+      resultElements.push({
+        path: compareComponent.path,
+        action: Action.Reuse,
+        target: assignedTarget,
+      })
+      handledPaths.add(compareComponent.path)
     }
   }
   debug(
