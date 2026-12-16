@@ -39,7 +39,8 @@ describe('[integration testing] bundler should ', () => {
     expect(document.json()).toHaveProperty('asyncapi');
   });
 
-  test('should throw if external `$ref` cannot be resolved', async () => {
+  test('should throw if external `$ref` cannot be resolved and restore working directory', async () => {
+    const callerCwd = process.cwd();
     const files = ['wrong-external-ref.yaml'];
 
     await expect(async () => {
@@ -49,6 +50,14 @@ describe('[integration testing] bundler should ', () => {
         baseDir: path.resolve(process.cwd(), './tests'),
       });
     }).rejects.toThrow(JSONParserError);
+
+    expect(process.cwd()).toBe(callerCwd);
+  });
+
+  test('should resolve relative refs using platform path separators', async () => {
+    const fileWithPlatformSep = path.join('tests', 'specfiles', 'main.yaml');
+    const document = await bundle(fileWithPlatformSep);
+    expect(document.json()).toHaveProperty('channels');
   });
 
   test('should be able to bundle base file', async () => {

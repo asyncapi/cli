@@ -1,10 +1,17 @@
+import fs from 'node:fs';
+import os from 'node:os';
 import request from 'supertest';
 import { expect } from 'chai';
 
 import './setup.test';
 import { App } from '../../../src/apps/api/app';
 import { BundleController } from '../../../src/apps/api/controllers/bundle.controller';
-import { ProblemException } from '../../../src/apps/api/exceptions/problem.exception';
+
+function getBundleTempDirs(): string[] {
+  return fs
+    .readdirSync(os.tmpdir())
+    .filter((entry) => entry.startsWith('asyncapi-bundle-'));
+}
 
 const validAsyncAPI1 = `
 asyncapi: '2.6.0'
@@ -38,25 +45,70 @@ channels:
               type: string
 `;
 
+const validBaseAsyncAPI = `
+asyncapi: '2.6.0'
+info:
+  title: Bundled API
+  version: 2.0.0
+channels: {}
+`;
+
 describe('BundleController', () => {
   describe('[POST] /bundle', () => {
-    it('should bundle multiple AsyncAPI documents', async () => {
+    it('should bundle multiple inline AsyncAPI documents without base', async () => {
+      const app = new App([new BundleController()]);
+      await app.init();
+      const cwdBefore = process.cwd();
+      const tempDirsBefore = getBundleTempDirs();
+
+      const response = await request(app.getServer())
+        .post('/v1/bundle')
+        .send({
+          asyncapis: [validAsyncAPI1, validAsyncAPI2],
+        })
+        .expect(200);
+
+      expect(response.body).to.have.property('bundled');
+      expect(response.body.bundled).to.have.property('asyncapi', '2.6.0');
+      expect(response.body.bundled.channels).to.have.all.keys(
+        'user/signedup',
+        'user/loggedin',
+      );
+      expect(process.cwd()).to.equal(cwdBefore);
+      expect(getBundleTempDirs()).to.deep.equal(tempDirsBefore);
+    });
+
+    it('should bundle object AsyncAPI documents and merge optional base document', async () => {
       const app = new App([new BundleController()]);
       await app.init();
 
       const response = await request(app.getServer())
         .post('/v1/bundle')
         .send({
-          asyncapis: [validAsyncAPI1, validAsyncAPI2],
-        });
+          asyncapis: [
+            {
+              asyncapi: '2.6.0',
+              info: { title: 'Part A', version: '1.0.0' },
+              channels: {
+                'orders/created': {
+                  subscribe: { message: { payload: { type: 'object' } } },
+                },
+              },
+            },
+            validAsyncAPI2,
+          ],
+          base: validBaseAsyncAPI,
+        })
+        .expect(200);
 
-      // Bundle may succeed (200) or return validation error (422) depending on
-      // how the middleware processes the documents
-      expect(response.status).to.be.oneOf([200, 422]);
-      if (response.status === 200) {
-        expect(response.body).to.have.property('bundled');
-        expect(response.body.bundled).to.be.an('object');
-      }
+      expect(response.body.bundled.info).to.deep.equal({
+        title: 'Bundled API',
+        version: '2.0.0',
+      });
+      expect(response.body.bundled.channels).to.have.all.keys(
+        'orders/created',
+        'user/loggedin',
+      );
     });
 
     it('should return 422 for empty request body', async () => {
@@ -81,20 +133,22 @@ describe('BundleController', () => {
         .expect(422);
     });
 
-    it('should handle base document option', async () => {
+    it('should return 422 for invalid base document and preserve cwd and temp dir', async () => {
       const app = new App([new BundleController()]);
       await app.init();
+      const cwdBefore = process.cwd();
+      const tempDirsBefore = getBundleTempDirs();
 
-      // base must be a parsed JSON object for the bundler
-      const response = await request(app.getServer())
+      await request(app.getServer())
         .post('/v1/bundle')
         .send({
-          asyncapis: [validAsyncAPI1],
-          base: validAsyncAPI1,
-        });
+          asyncapis: [validAsyncAPI1, validAsyncAPI2],
+          base: 'not a valid asyncapi document',
+        })
+        .expect(422);
 
-      // Either succeeds or fails with specific error - shouldn't crash
-      expect(response.status).to.be.oneOf([200, 422, 500]);
+      expect(process.cwd()).to.equal(cwdBefore);
+      expect(getBundleTempDirs()).to.deep.equal(tempDirsBefore);
     });
   });
 });

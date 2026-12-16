@@ -14,9 +14,6 @@ import type { AsyncAPIObject, Options } from './spec-types';
 export type { AsyncAPIObject, Options } from './spec-types';
 export { Document, BundlerErrorCode, ParserError };
 
-// remember the directory where execution of the program started
-const originDir = String(process.cwd());
-
 /**
  *
  * @param {string | string[]} files One or more relative/absolute paths to
@@ -94,45 +91,47 @@ export default async function bundle(
   options: Options = {}
 ) {
   let bundledDocument: any = {};
+  const callerDir = process.cwd();
 
   // if one string was passed, convert it to an array
   if (typeof files === 'string') {
     files = Array.from(files.split(' '));
   }
 
-  if (options.baseDir && typeof options.baseDir === 'string') {
-    process.chdir(path.resolve(originDir, options.baseDir));
-  } else if (options.baseDir && Array.isArray(options.baseDir)) {
-    process.chdir(path.resolve(originDir, String(options.baseDir[0]))); // guard against passing an array
+  try {
+    if (options.baseDir && typeof options.baseDir === 'string') {
+      process.chdir(path.resolve(callerDir, options.baseDir));
+    } else if (options.baseDir && Array.isArray(options.baseDir)) {
+      process.chdir(path.resolve(callerDir, String(options.baseDir[0]))); // guard against passing an array
+    }
+
+    const parsedJsons: AsyncAPIObject[] = await resolve(files, options);
+
+    const majorVersion = versionCheck(parsedJsons);
+
+    for (const parsedJson of parsedJsons) {
+      bundledDocument = merge(bundledDocument, parsedJson);
+    }
+
+    if (options.base) {
+      bundledDocument = await mergeIntoBaseFile(
+        options.base,
+        bundledDocument,
+        majorVersion,
+        options
+      );
+    }
+
+    // Purely decorative stuff, just to bring the order of the AsyncAPI Document's
+    // properties into a familiar form.
+    bundledDocument = orderPropsAccToAsyncAPISpec(bundledDocument);
+
+    return new Document(bundledDocument as AsyncAPIObject);
+  } finally {
+    if (options.baseDir) {
+      process.chdir(callerDir);
+    }
   }
-
-  const parsedJsons: AsyncAPIObject[] = await resolve(files, options);
-
-  const majorVersion = versionCheck(parsedJsons);
-
-  for (const parsedJson of parsedJsons) {
-    bundledDocument = merge(bundledDocument, parsedJson);
-  }
-
-  if (options.base) {
-    bundledDocument = await mergeIntoBaseFile(
-      options.base,
-      bundledDocument,
-      majorVersion,
-      options
-    );
-  }
-
-  // Purely decorative stuff, just to bring the order of the AsyncAPI Document's
-  // properties into a familiar form.
-  bundledDocument = orderPropsAccToAsyncAPISpec(bundledDocument);
-
-  // return to the starting directory before finishing the execution
-  if (options.baseDir) {
-    process.chdir(originDir);
-  }
-
-  return new Document(bundledDocument as AsyncAPIObject);
 }
 
 // 'module.exports' is added to maintain backward compatibility with Node.js

@@ -32,7 +32,8 @@ export const toJS = (asyncapiYAMLorJSON: string | object) => {
     });
   }
 
-  if (JSON.stringify(asyncapiYAMLorJSON).trimStart().startsWith('{')) {
+  const loaded = yaml.load(asyncapiYAMLorJSON);
+  if (!loaded || typeof loaded !== 'object' || Array.isArray(loaded)) {
     throw new ParserError({
       type: 'invalid-yaml',
       title: 'The provided yaml is not valid.',
@@ -40,7 +41,7 @@ export const toJS = (asyncapiYAMLorJSON: string | object) => {
     });
   }
 
-  return yaml.load(asyncapiYAMLorJSON) as AsyncAPIObject;
+  return loaded as AsyncAPIObject;
 };
 
 export function getSpecVersion(asyncapiDocument: AsyncAPIObject): number {
@@ -84,25 +85,24 @@ export const resolve = async (files: string | string[], options: Options) => {
 
   for (const file of files) {
     const prevDir = process.cwd();
-
-    let filePath: any = file.split('/');
-    filePath.pop();
-    filePath = filePath.join('/');
+    const fileDir = path.dirname(file);
 
     let readFile: any = readFileSync(file, 'utf-8');
     readFile = toJS(readFile);
 
-    if (filePath) {
-      process.chdir(path.resolve(prevDir, filePath));
-    }
+    try {
+      if (fileDir && fileDir !== '.') {
+        process.chdir(path.resolve(prevDir, fileDir));
+      }
 
-    // Each file is parsed from its own directory. The next file waits until this directory is restored.
-    readFile = await parse(readFile, getSpecVersion(readFile), options); // NOSONAR
+      // Each file is parsed from its own directory. The next file waits until this directory is restored.
+      readFile = await parse(readFile, getSpecVersion(readFile), options); // NOSONAR
 
-    parsedJsons.push(readFile);
-
-    if (prevDir) {
-      process.chdir(prevDir);
+      parsedJsons.push(readFile);
+    } finally {
+      if (prevDir && process.cwd() !== prevDir) {
+        process.chdir(prevDir);
+      }
     }
   }
 
