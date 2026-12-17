@@ -20,8 +20,15 @@ export const toJS = (asyncapiYAMLorJSON: string | object) => {
     });
   }
 
-  if (asyncapiYAMLorJSON.constructor?.name === 'Object') {
-    return asyncapiYAMLorJSON as AsyncAPIObject;
+  if (
+    typeof asyncapiYAMLorJSON === 'object' &&
+    !Array.isArray(asyncapiYAMLorJSON) &&
+    !Buffer.isBuffer(asyncapiYAMLorJSON)
+  ) {
+    const proto = Object.getPrototypeOf(asyncapiYAMLorJSON);
+    if (proto === Object.prototype || proto === null) {
+      return asyncapiYAMLorJSON as AsyncAPIObject;
+    }
   }
 
   if (typeof asyncapiYAMLorJSON !== 'string') {
@@ -73,37 +80,46 @@ export function isExternalReference(ref: string): boolean {
   return typeof ref === 'string' && !ref.startsWith('#');
 }
 
+export function resolveBaseDir(baseDir?: Options['baseDir']): string {
+  const callerDir = process.cwd();
+  if (typeof baseDir === 'string' && baseDir.length > 0) {
+    return path.resolve(callerDir, baseDir);
+  }
+  if (Array.isArray(baseDir) && baseDir.length > 0) {
+    return path.resolve(callerDir, String(baseDir[0]));
+  }
+  return callerDir;
+}
+
 /**
  *
  * @param {string | string[]} files
  * @param {Object} options
+ * @param {string} [baseDir]
  * @returns {Array<Object>}
  * @private
  */
-export const resolve = async (files: string | string[], options: Options) => {
+export const resolve = async (
+  files: string | string[],
+  options: Options,
+  baseDir: string = resolveBaseDir(options.baseDir)
+) => {
   const parsedJsons: AsyncAPIObject[] = [];
 
   for (const file of files) {
-    const prevDir = process.cwd();
-    const fileDir = path.dirname(file);
-
-    let readFile: any = readFileSync(file, 'utf-8');
+    const resolvedFilePath = path.resolve(baseDir, file);
+    let readFile: any = readFileSync(resolvedFilePath, 'utf-8');
     readFile = toJS(readFile);
 
-    try {
-      if (fileDir && fileDir !== '.') {
-        process.chdir(path.resolve(prevDir, fileDir));
-      }
+    // Resolve relative $refs against this file's location without mutating process.cwd().
+    readFile = await parse(
+      readFile,
+      getSpecVersion(readFile),
+      options,
+      resolvedFilePath
+    ); // NOSONAR
 
-      // Each file is parsed from its own directory. The next file waits until this directory is restored.
-      readFile = await parse(readFile, getSpecVersion(readFile), options); // NOSONAR
-
-      parsedJsons.push(readFile);
-    } finally {
-      if (prevDir && process.cwd() !== prevDir) {
-        process.chdir(prevDir);
-      }
-    }
+    parsedJsons.push(readFile);
   }
 
   return parsedJsons;
@@ -113,7 +129,8 @@ export async function mergeIntoBaseFile(
   baseFilePath: string | string[],
   bundledDocument: AsyncAPIObject,
   majorVersion: number,
-  options: Options = {}
+  options: Options = {},
+  baseDir: string = resolveBaseDir(options.baseDir)
 ) {
   // The base file's path must be an array of exactly one element to be properly
   // iterated in `resolve()`. Even if it was passed to the main script as a
@@ -128,7 +145,8 @@ export async function mergeIntoBaseFile(
 
   const parsedBaseFile: AsyncAPIObject[] = await resolve(
     baseFilePathAsArray,
-    options
+    options,
+    baseDir
   );
 
   if (majorVersion !== getSpecVersion(parsedBaseFile[0])) {

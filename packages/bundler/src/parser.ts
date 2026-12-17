@@ -4,24 +4,26 @@ import { markReferenceError } from './errors';
 import type { ParserOptions as $RefParserOptions } from '@apidevtools/json-schema-ref-parser';
 import type { AsyncAPIObject, Options as BundlerOptions } from './spec-types';
 
-let RefParserOptions: $RefParserOptions;
-
 /**
  * Function fully dereferences the provided AsyncAPI Document.
  * @param {Object[]} JSONSchema
  * @param {number} specVersion
  * @param {Object} options
+ * @param {string} [sourcePath] Optional file path used as base URI for relative `$ref` resolution.
  * @private
  */
 export async function parse(
   JSONSchema: AsyncAPIObject,
   specVersion: number,
-  options: BundlerOptions = {}
+  options: BundlerOptions = {},
+  sourcePath?: string
 ) {
+  let refParserOptions: $RefParserOptions = {};
+
   // Later major versions can be added as cases. An unknown version falls through with no exclusions.
   switch (specVersion) {
     case 2:
-      RefParserOptions = {
+      refParserOptions = {
         dereference: {
           circular: false,
           excludedPathMatcher: (): boolean => false,
@@ -34,7 +36,7 @@ export async function parse(
       };
       break;
     case 3:
-      RefParserOptions = {
+      refParserOptions = {
         dereference: {
           circular: false,
           excludedPathMatcher: (path: string): any => {
@@ -67,7 +69,9 @@ export async function parse(
   }
 
   try {
-    return await $RefParser.dereference(JSONSchema, RefParserOptions) as AsyncAPIObject;
+    return await (sourcePath
+      ? $RefParser.dereference(sourcePath, JSONSchema, refParserOptions)
+      : $RefParser.dereference(JSONSchema, refParserOptions)) as AsyncAPIObject;
   } catch (err) {
     throw markReferenceError(err);
   }

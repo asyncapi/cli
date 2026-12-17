@@ -53,6 +53,16 @@ info:
 channels: {}
 `;
 
+const validV3AsyncAPI = `
+asyncapi: '3.0.0'
+info:
+  title: Service V3
+  version: 1.0.0
+channels:
+  orders:
+    address: orders/created
+`;
+
 describe('BundleController', () => {
   describe('[POST] /bundle', () => {
     it('should bundle multiple inline AsyncAPI documents without base', async () => {
@@ -148,6 +158,91 @@ describe('BundleController', () => {
         .expect(422);
 
       expect(process.cwd()).to.equal(cwdBefore);
+      expect(getBundleTempDirs()).to.deep.equal(tempDirsBefore);
+    });
+
+    it('should isolate concurrent POST /v1/bundle requests without mutating process.cwd()', async () => {
+      const app = new App([new BundleController()]);
+      await app.init();
+      const cwdBefore = process.cwd();
+      const tempDirsBefore = getBundleTempDirs();
+
+      const baseDocA = `
+asyncapi: '2.6.0'
+info:
+  title: Bundled API A
+  version: 1.0.0
+channels: {}
+`;
+      const baseDocB = `
+asyncapi: '2.6.0'
+info:
+  title: Bundled API B
+  version: 1.0.0
+channels: {}
+`;
+
+      const [resA, resB] = await Promise.all([
+        request(app.getServer())
+          .post('/v1/bundle')
+          .send({
+            asyncapis: [validAsyncAPI1],
+            base: baseDocA,
+          })
+          .expect(200),
+        request(app.getServer())
+          .post('/v1/bundle')
+          .send({
+            asyncapis: [validAsyncAPI2],
+            base: baseDocB,
+          })
+          .expect(200),
+      ]);
+
+      expect(resA.body.bundled.info.title).to.equal('Bundled API A');
+      expect(resA.body.bundled.channels).to.have.all.keys('user/signedup');
+      expect(resB.body.bundled.info.title).to.equal('Bundled API B');
+      expect(resB.body.bundled.channels).to.have.all.keys('user/loggedin');
+      expect(process.cwd()).to.equal(cwdBefore);
+      expect(getBundleTempDirs()).to.deep.equal(tempDirsBefore);
+    });
+
+    it('should return 400 when asyncapis mix major AsyncAPI versions', async () => {
+      const app = new App([new BundleController()]);
+      await app.init();
+      const tempDirsBefore = getBundleTempDirs();
+
+      const response = await request(app.getServer())
+        .post('/v1/bundle')
+        .send({
+          asyncapis: [validAsyncAPI1, validV3AsyncAPI],
+        })
+        .expect(400);
+
+      expect(response.body).to.have.property(
+        'type',
+        'https://api.asyncapi.com/problem/version-mismatch-error',
+      );
+      expect(getBundleTempDirs()).to.deep.equal(tempDirsBefore);
+    });
+
+    it('should return 400 when base document major version differs from asyncapis', async () => {
+      const app = new App([new BundleController()]);
+      await app.init();
+      const tempDirsBefore = getBundleTempDirs();
+
+      const response = await request(app.getServer())
+        .post('/v1/bundle')
+        .send({
+          asyncapis: [validAsyncAPI1, validAsyncAPI2],
+          base: validV3AsyncAPI,
+        })
+        .expect(400);
+
+      expect(response.body).to.have.property(
+        'type',
+        'https://api.asyncapi.com/problem/version-mismatch-error',
+      );
       expect(getBundleTempDirs()).to.deep.equal(tempDirsBefore);
     });
   });

@@ -2,12 +2,42 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { NextFunction, Request, Response, Router } from 'express';
-import bundler from '@asyncapi/bundler';
+import bundler, { BundlerErrorCode } from '@asyncapi/bundler';
 
 import { validationMiddleware } from '../middlewares/validation.middleware';
 
 import { ProblemException } from '../exceptions/problem.exception';
 import { Controller } from '@/interfaces';
+
+const BUNDLE_CLIENT_ERRORS = new Map<
+  string,
+  { type: string; title: string; status: number }
+>([
+  [
+    BundlerErrorCode.VERSION_MISMATCH,
+    {
+      type: 'version-mismatch-error',
+      title: 'Version Mismatch Error',
+      status: 400,
+    },
+  ],
+  [
+    BundlerErrorCode.INPUT_INVALID,
+    {
+      type: 'invalid-bundle-input',
+      title: 'Invalid Bundle Input',
+      status: 400,
+    },
+  ],
+  [
+    BundlerErrorCode.DOCUMENT_PARSE_FAILED,
+    {
+      type: 'document-parse-failed',
+      title: 'Document Parse Failed',
+      status: 400,
+    },
+  ],
+]);
 
 function serializeBundleInput(doc: unknown): string {
   return typeof doc === 'string' ? doc : JSON.stringify(doc, null, 2);
@@ -73,6 +103,22 @@ export class BundleController implements Controller {
     } catch (err) {
       await cleanupTempDir(tmpDir);
       tmpDir = undefined;
+      const errorCode =
+        err && typeof err === 'object' && 'code' in err
+          ? String((err as { code?: unknown }).code)
+          : undefined;
+      const clientError = errorCode
+        ? BUNDLE_CLIENT_ERRORS.get(errorCode)
+        : undefined;
+      if (clientError) {
+        return next(
+          new ProblemException({
+            ...clientError,
+            detail: (err as Error).message,
+          }),
+        );
+      }
+
       return next(
         new ProblemException({
           type: 'internal-bundler-error',

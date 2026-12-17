@@ -1,7 +1,7 @@
-import path from 'node:path';
 import { merge } from 'lodash';
 import {
   resolve,
+  resolveBaseDir,
   versionCheck,
   orderPropsAccToAsyncAPISpec,
   mergeIntoBaseFile,
@@ -91,47 +91,36 @@ export default async function bundle(
   options: Options = {}
 ) {
   let bundledDocument: any = {};
-  const callerDir = process.cwd();
 
   // if one string was passed, convert it to an array
   if (typeof files === 'string') {
     files = Array.from(files.split(' '));
   }
 
-  try {
-    if (options.baseDir && typeof options.baseDir === 'string') {
-      process.chdir(path.resolve(callerDir, options.baseDir));
-    } else if (options.baseDir && Array.isArray(options.baseDir)) {
-      process.chdir(path.resolve(callerDir, String(options.baseDir[0]))); // guard against passing an array
-    }
+  const baseDir = resolveBaseDir(options.baseDir);
+  const parsedJsons: AsyncAPIObject[] = await resolve(files, options, baseDir);
 
-    const parsedJsons: AsyncAPIObject[] = await resolve(files, options);
+  const majorVersion = versionCheck(parsedJsons);
 
-    const majorVersion = versionCheck(parsedJsons);
-
-    for (const parsedJson of parsedJsons) {
-      bundledDocument = merge(bundledDocument, parsedJson);
-    }
-
-    if (options.base) {
-      bundledDocument = await mergeIntoBaseFile(
-        options.base,
-        bundledDocument,
-        majorVersion,
-        options
-      );
-    }
-
-    // Purely decorative stuff, just to bring the order of the AsyncAPI Document's
-    // properties into a familiar form.
-    bundledDocument = orderPropsAccToAsyncAPISpec(bundledDocument);
-
-    return new Document(bundledDocument as AsyncAPIObject);
-  } finally {
-    if (options.baseDir) {
-      process.chdir(callerDir);
-    }
+  for (const parsedJson of parsedJsons) {
+    bundledDocument = merge(bundledDocument, parsedJson);
   }
+
+  if (options.base) {
+    bundledDocument = await mergeIntoBaseFile(
+      options.base,
+      bundledDocument,
+      majorVersion,
+      options,
+      baseDir
+    );
+  }
+
+  // Purely decorative stuff, just to bring the order of the AsyncAPI Document's
+  // properties into a familiar form.
+  bundledDocument = orderPropsAccToAsyncAPISpec(bundledDocument);
+
+  return new Document(bundledDocument as AsyncAPIObject);
 }
 
 // 'module.exports' is added to maintain backward compatibility with Node.js
