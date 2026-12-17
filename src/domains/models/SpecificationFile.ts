@@ -47,7 +47,7 @@ export class Specification {
 
   isAsyncAPI3() {
     const jsObj = this.toJson();
-    return jsObj.asyncapi.startsWith('3.');
+    return typeof jsObj?.asyncapi === 'string' && jsObj.asyncapi.startsWith('3.');
   }
 
   toJson(): Record<string, any> {

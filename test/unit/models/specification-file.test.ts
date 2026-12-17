@@ -153,3 +153,29 @@ describe('Specification loading errors', () => {
     });
   });
 });
+
+describe('Specification.isAsyncAPI3()', () => {
+  it('returns true for an AsyncAPI 3.x document', () => {
+    expect(new Specification('asyncapi: 3.0.0\ninfo:\n  title: t\n  version: 1.0.0\n').isAsyncAPI3()).to.equal(true);
+  });
+
+  it('returns false for an AsyncAPI 2.x document', () => {
+    expect(new Specification('asyncapi: 2.6.0\n').isAsyncAPI3()).to.equal(false);
+  });
+
+  it('returns false instead of throwing for an empty document', () => {
+    expect(new Specification('').isAsyncAPI3()).to.equal(false);
+  });
+
+  it('returns false instead of throwing for a comment-only document', () => {
+    expect(new Specification('# nothing here\n').isAsyncAPI3()).to.equal(false);
+  });
+
+  it('returns false instead of throwing when the document has no asyncapi field', () => {
+    expect(new Specification('info:\n  title: t\n').isAsyncAPI3()).to.equal(false);
+  });
+
+  it('returns false instead of throwing when the document is not an object', () => {
+    expect(new Specification('just a string').isAsyncAPI3()).to.equal(false);
+  });
+});

@@ -29,15 +29,20 @@ export class ConversionService extends BaseService {
         options['target-version'] || '3.1.0',
       );
       break;
-    case 'openapi':
+    case 'openapi': {
+      const sourceDocument = specFile.toJson();
+      if (!sourceDocument || typeof sourceDocument !== 'object') {
+        return this.createErrorResult('Failed to parse document');
+      }
       convertedDocument = convertOpenAPI(
         specFile.text() ?? '',
-          specFile.toJson().openapi as OpenAPIConvertVersion,
-          {
-            perspective: options.perspective,
-          },
+        sourceDocument.openapi as OpenAPIConvertVersion,
+        {
+          perspective: options.perspective,
+        },
       );
       break;
+    }
     default:
       return this.createErrorResult(
         `Unsupported conversion format: ${options.format}`,
