@@ -1,7 +1,7 @@
-import path from 'node:path';
 import { merge } from 'lodash';
 import {
   resolve,
+  resolveBaseDir,
   versionCheck,
   orderPropsAccToAsyncAPISpec,
   mergeIntoBaseFile,
@@ -13,9 +13,6 @@ import { BundlerErrorCode, ParserError } from './errors';
 import type { AsyncAPIObject, Options } from './spec-types';
 export type { AsyncAPIObject, Options } from './spec-types';
 export { Document, BundlerErrorCode, ParserError };
-
-// remember the directory where execution of the program started
-const originDir = String(process.cwd());
 
 /**
  *
@@ -100,13 +97,8 @@ export default async function bundle(
     files = Array.from(files.split(' '));
   }
 
-  if (options.baseDir && typeof options.baseDir === 'string') {
-    process.chdir(path.resolve(originDir, options.baseDir));
-  } else if (options.baseDir && Array.isArray(options.baseDir)) {
-    process.chdir(path.resolve(originDir, String(options.baseDir[0]))); // guard against passing an array
-  }
-
-  const parsedJsons: AsyncAPIObject[] = await resolve(files, options);
+  const baseDir = resolveBaseDir(options.baseDir);
+  const parsedJsons: AsyncAPIObject[] = await resolve(files, options, baseDir);
 
   const majorVersion = versionCheck(parsedJsons);
 
@@ -119,18 +111,14 @@ export default async function bundle(
       options.base,
       bundledDocument,
       majorVersion,
-      options
+      options,
+      baseDir
     );
   }
 
   // Purely decorative stuff, just to bring the order of the AsyncAPI Document's
   // properties into a familiar form.
   bundledDocument = orderPropsAccToAsyncAPISpec(bundledDocument);
-
-  // return to the starting directory before finishing the execution
-  if (options.baseDir) {
-    process.chdir(originDir);
-  }
 
   return new Document(bundledDocument as AsyncAPIObject);
 }

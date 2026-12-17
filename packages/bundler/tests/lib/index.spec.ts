@@ -1,6 +1,6 @@
-import { describe, expect, test } from '@jest/globals';
+import { describe, expect, jest, test } from '@jest/globals';
 import bundle from '../../src';
-import { isExternalReference } from '../../src/util';
+import { isExternalReference, toJS } from '../../src/util';
 import path from 'path';
 import { JSONParserError } from '@apidevtools/json-schema-ref-parser';
 
@@ -39,7 +39,8 @@ describe('[integration testing] bundler should ', () => {
     expect(document.json()).toHaveProperty('asyncapi');
   });
 
-  test('should throw if external `$ref` cannot be resolved', async () => {
+  test('should throw if external `$ref` cannot be resolved and restore working directory', async () => {
+    const callerCwd = process.cwd();
     const files = ['wrong-external-ref.yaml'];
 
     await expect(async () => {
@@ -49,6 +50,14 @@ describe('[integration testing] bundler should ', () => {
         baseDir: path.resolve(process.cwd(), './tests'),
       });
     }).rejects.toThrow(JSONParserError);
+
+    expect(process.cwd()).toBe(callerCwd);
+  });
+
+  test('should resolve relative refs using platform path separators', async () => {
+    const fileWithPlatformSep = path.join('tests', 'specfiles', 'main.yaml');
+    const document = await bundle(fileWithPlatformSep);
+    expect(document.json()).toHaveProperty('channels');
   });
 
   test('should be able to bundle base file', async () => {
@@ -70,6 +79,28 @@ describe('[integration testing] bundler should ', () => {
     const document = await bundle(files, { baseDir: './tests/specfiles' });
 
     expect(document.json()).toHaveProperty('channels');
+  });
+
+  test('should resolve different baseDir options concurrently without calling process.chdir', async () => {
+    const callerCwd = process.cwd();
+    const chdirSpy = jest.spyOn(process, 'chdir');
+
+    try {
+      const [specDoc, baseDoc] = await Promise.all([
+        bundle(['main.yaml'], { baseDir: './tests/specfiles' }),
+        bundle(['./lights.yaml', './camera.yaml'], {
+          base: 'base.yaml',
+          baseDir: './tests/base-option',
+        }),
+      ]);
+
+      expect(specDoc.json()).toHaveProperty('channels');
+      expect(baseDoc.json()).toHaveProperty('asyncapi');
+      expect(chdirSpy).not.toHaveBeenCalled();
+      expect(process.cwd()).toBe(callerCwd);
+    } finally {
+      chdirSpy.mockRestore();
+    }
   });
 
   test('should be able to bundle specification files in subdirectories and merge them into the base file', async () => {
@@ -384,5 +415,13 @@ describe('[unit testing]', () => {
     expect(
       isExternalReference('#/components/messages/UserSignedUp')
     ).toBeFalsy();
+  });
+  test('`toJS()` should accept null-prototype objects created with Object.create(null)', () => {
+    const nullProtoDoc = Object.assign(Object.create(null), {
+      asyncapi: '2.6.0',
+      info: { title: 'Null Proto', version: '1.0.0' },
+      channels: {},
+    });
+    expect(toJS(nullProtoDoc)).toBe(nullProtoDoc);
   });
 });
