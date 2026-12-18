@@ -3,6 +3,7 @@ import {
   createReport,
   formatPath,
   getComponentName,
+  getOutsideComponents,
   isArrayIndexPath,
   isEqual,
   isInComponents,
@@ -86,11 +87,16 @@ const collectDuplicateGroup = (
  * @returns A list of optimization report elements.
  */
 const findDuplicateComponents = (
-  optimizableComponentGroup: OptimizableComponentGroup
+  optimizableComponentGroup: OptimizableComponentGroup,
+  rawDocument?: unknown
 ): ReportElement[] => {
   const allComponents = optimizableComponentGroup.components
   const insideComponentsSection = allComponents.filter(isInComponents)
-  const outsideComponentsSection = getOutsideComponents(allComponents, insideComponentsSection)
+  const outsideComponentsSection = getOutsideComponents(
+    allComponents,
+    insideComponentsSection,
+    rawDocument
+  )
   const existingComponentPaths = new Set(insideComponentsSection.map((item) => item.path))
   const usedTargets = new Set<string>()
   const handledPaths = new Set<string>()
@@ -119,22 +125,14 @@ const findDuplicateComponents = (
   return resultElements
 }
 
-export const moveDuplicatesToComponents: Reporter = (optimizableComponentsGroup) => {
+export const moveDuplicatesToComponents: Reporter = (
+  optimizableComponentsGroup,
+  rawDocument
+) => {
   return createReport(
     findDuplicateComponents,
     optimizableComponentsGroup,
-    'moveDuplicatesToComponents'
-  )
-}
-
-function getOutsideComponents(
-  allComponents: OptimizableComponent[],
-  insideComponentsSection: OptimizableComponent[]
-) {
-  return allComponents.filter(
-    (component) =>
-      !isInComponents(component) &&
-      insideComponentsSection.filter((inCSC) => isEqual(component.component, inCSC.component, true))
-        .length === 0
+    'moveDuplicatesToComponents',
+    rawDocument
   )
 }

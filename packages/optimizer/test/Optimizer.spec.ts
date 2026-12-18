@@ -485,4 +485,121 @@ channels:
       },
     ])
   })
+
+  it('does not leak orphaned reuse entries when a $ref-backed duplicate appears first', async () => {
+    const spec = `asyncapi: 3.0.0
+info:
+  title: Dupe Ref Shadow
+  version: 1.0.0
+channels:
+  c1:
+    address: a
+    messages:
+      m1:
+        $ref: '#/components/messages/Shared'
+  c2:
+    address: b
+    messages:
+      m2:
+        summary: Second
+        payload:
+          type: object
+          properties:
+            token:
+              type: string
+  c3:
+    address: c
+    messages:
+      m3:
+        summary: Third
+        payload:
+          type: object
+          properties:
+            token:
+              type: string
+components:
+  messages:
+    Shared:
+      summary: First
+      payload:
+        type: object
+        properties:
+          token:
+            type: string
+`
+    const optimizer = new Optimizer(spec)
+    const report = await optimizer.getReport()
+    const dupes = report.find((r) => r.type === 'moveDuplicatesToComponents')?.elements ?? []
+    const moveTargets = new Set(dupes.filter((e) => e.action === 'move').map((e) => e.target))
+    const reuseEntries = dupes.filter((e) => e.action === 'reuse')
+
+    for (const reuseEntry of reuseEntries) {
+      expect(moveTargets.has(reuseEntry.target)).toBe(true)
+    }
+
+    const optimized = optimizer.getOptimizedDocument({
+      rules: {
+        reuseComponents: true,
+        removeComponents: false,
+        moveAllToComponents: false,
+        moveDuplicatesToComponents: true,
+      },
+    })
+    const docObj = YAML.load(optimized) as Record<string, any>
+    expect(docObj.channels.c2.messages.m2.payload.$ref).toBe('#/components/schemas/payload')
+    expect(docObj.channels.c3.messages.m3.payload.$ref).toBe('#/components/schemas/payload')
+    expect(docObj.components.schemas.payload).toBeDefined()
+    const validation = await new Parser().parse(optimized)
+    expect(validation.diagnostics.filter((d) => d.severity === 0)).toEqual([])
+  })
+
+  it('does not reserve component names for $ref-backed entries or overwrite differing x-* extensions', async () => {
+    const spec = `asyncapi: 3.0.0
+info:
+  title: Ref Reservation and Extension Preservation
+  version: 1.0.0
+channels:
+  c1:
+    address: a
+    messages:
+      m1:
+        $ref: '#/components/messages/Shared'
+      alert:
+        x-owner: team-alpha
+        payload:
+          type: string
+  c2:
+    address: b
+    messages:
+      m2:
+        payload:
+          type: object
+          properties:
+            id:
+              type: integer
+      alert:
+        x-owner: team-beta
+        payload:
+          type: string
+components:
+  messages:
+    Shared:
+      payload:
+        type: object
+        properties:
+          id:
+            type: string
+`
+    const optimizer = new Optimizer(spec)
+    await optimizer.getReport()
+    const optimized = optimizer.getOptimizedDocument()
+    const docObj = YAML.load(optimized) as Record<string, any>
+
+    expect(docObj.components.schemas.id).toEqual({ type: 'integer' })
+    expect(docObj.components.schemas.id_2).toBeUndefined()
+    expect(docObj.components.messages.alert['x-owner']).toBe('team-alpha')
+    expect(docObj.components.messages.alert_2['x-owner']).toBe('team-beta')
+    const validation = await new Parser().parse(optimized)
+    expect(validation.diagnostics.filter((d) => d.severity === 0)).toEqual([])
+  })
 })

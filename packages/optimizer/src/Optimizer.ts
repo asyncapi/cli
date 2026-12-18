@@ -85,7 +85,7 @@ export class Optimizer {
       )
     }
     this.components = getOptimizableComponents(parsedDocument.document)
-    const rawReports = this.reporters.map((reporter) => reporter(this.components))
+    const rawReports = this.reporters.map((reporter) => reporter(this.components, this.outputObject))
     const reportsWithParents = rawReports.map((report) => ({
       type: report.type,
       elements: report.elements.filter((reportElement) =>

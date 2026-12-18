@@ -21,7 +21,10 @@ export interface Report {
   elements: ReportElement[]
 }
 
-export type Reporter = (optimizeableComponents: OptimizableComponentGroup[]) => Report
+export type Reporter = (
+  optimizeableComponents: OptimizableComponentGroup[],
+  rawDocument?: unknown
+) => Report
 
 interface Rules {
   reuseComponents?: boolean

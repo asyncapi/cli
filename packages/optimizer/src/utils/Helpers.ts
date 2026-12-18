@@ -177,7 +177,10 @@ export const unsetAtPath = (root: Record<string, unknown>, tokens: string[]): vo
  * Checks whether a report element resolves through inline containers in the raw document
  * without passing through any `$ref` object or already being a `$ref`.
  */
-export const hasParent = (reportElement: ReportElement, asyncapiFile: unknown): boolean => {
+export const hasParent = (
+  reportElement: Pick<ReportElement, 'path' | 'action'> | { path: string; action: string },
+  asyncapiFile: unknown
+): boolean => {
   const tokens = parsePathTokens(reportElement.path)
   if (tokens.length < 2 || !isPlainObject(asyncapiFile)) {
     return false
@@ -215,12 +218,16 @@ export const hasParent = (reportElement: ReportElement, asyncapiFile: unknown): 
 }
 
 export const createReport = (
-  reportFn: (optimizableComponent: OptimizableComponentGroup) => ReportElement[],
+  reportFn: (
+    optimizableComponent: OptimizableComponentGroup,
+    rawDocument?: unknown
+  ) => ReportElement[],
   optimizeableComponents: OptimizableComponentGroup[],
-  reporterType: string
+  reporterType: string,
+  rawDocument?: unknown
 ): Report => {
   const elements = optimizeableComponents.flatMap((optimizeableComponent) =>
-    reportFn(optimizeableComponent)
+    reportFn(optimizeableComponent, rawDocument)
   )
 
   const type = reporterType
@@ -274,8 +281,19 @@ const isExtension = (fieldName: string): boolean => {
   return fieldName.startsWith('x-')
 }
 
-const backwardsCheck = (x: any, y: any): boolean => {
+const isParserExtension = (fieldName: string): boolean => {
+  return fieldName.startsWith('x-parser-')
+}
+
+const shouldSkipExtension = (fieldName: string, compareUserExtensions: boolean): boolean => {
+  return compareUserExtensions ? isParserExtension(fieldName) : isExtension(fieldName)
+}
+
+const backwardsCheck = (x: any, y: any, compareUserExtensions = false): boolean => {
   for (const p in y) {
+    if (compareUserExtensions && isParserExtension(p)) {
+      continue
+    }
     if (_.has(y, p) && !_.has(x, p)) {
       return false
     }
@@ -283,14 +301,14 @@ const backwardsCheck = (x: any, y: any): boolean => {
   return true
 }
 
-const compareComponents = (x: any, y: any): boolean => {
+const compareComponents = (x: any, y: any, compareUserExtensions = false): boolean => {
   // if they are not strictly equal, they both need to be Objects
   if (!(x instanceof Object) || !(y instanceof Object)) {
     return false
   }
   for (const p in x) {
     //extensions have different values for objects that are equal (duplicated.) If you don't skip the extensions this function always returns false.
-    if (isExtension(p)) {
+    if (shouldSkipExtension(p, compareUserExtensions)) {
       continue
     }
     if (!_.has(x, p)) {
@@ -313,11 +331,11 @@ const compareComponents = (x: any, y: any): boolean => {
     }
 
     // Objects and Arrays must be tested recursively
-    if (!compareComponents(x[String(p)], y[String(p)])) {
+    if (!compareComponents(x[String(p)], y[String(p)], compareUserExtensions)) {
       return false
     }
   }
-  return backwardsCheck(x, y)
+  return backwardsCheck(x, y, compareUserExtensions)
 }
 
 /**
@@ -325,13 +343,33 @@ const compareComponents = (x: any, y: any): boolean => {
  * @param component1 The first component that you want to compare with the second component.
  * @param component2 The second component.
  * @param referentialEqualityCheck If `true` the function will return true if the two components have referential equality OR they have the same structure. If `false` the it will only return true if they have the same structure but they are NOT referentially equal.
+ * @param compareUserExtensions If `true`, user-defined `x-*` extensions are compared while internal `x-parser-*` extensions remain ignored.
  * @returns whether the two components are equal.
  */
-const isEqual = (component1: any, component2: any, referentialEqualityCheck: boolean): boolean => {
+const isEqual = (
+  component1: any,
+  component2: any,
+  referentialEqualityCheck: boolean,
+  compareUserExtensions = false
+): boolean => {
   if (referentialEqualityCheck) {
-    return component1 === component2 || compareComponents(component1, component2)
+    return component1 === component2 || compareComponents(component1, component2, compareUserExtensions)
   }
-  return component1 !== component2 && compareComponents(component1, component2)
+  return component1 !== component2 && compareComponents(component1, component2, compareUserExtensions)
+}
+
+const getOutsideComponents = (
+  allComponents: OptimizableComponent[],
+  insideComponentsSection: OptimizableComponent[],
+  rawDocument?: unknown
+): OptimizableComponent[] => {
+  return allComponents.filter(
+    (component) =>
+      !isInComponents(component) &&
+      (rawDocument === undefined || hasParent({ path: component.path, action: 'move' }, rawDocument)) &&
+      insideComponentsSection.filter((inCSC) => isEqual(component.component, inCSC.component, true))
+        .length === 0
+  )
 }
 
 /**
@@ -374,4 +412,12 @@ const getComponentName = (component: OptimizableComponent): string => {
   return tokens.at(-1) ?? ''
 }
 
-export { compareComponents, isEqual, isInComponents, isInChannels, toJS, getComponentName }
+export {
+  compareComponents,
+  getOutsideComponents,
+  isEqual,
+  isInComponents,
+  isInChannels,
+  toJS,
+  getComponentName,
+}
