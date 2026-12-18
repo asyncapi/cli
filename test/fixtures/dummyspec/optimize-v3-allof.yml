@@ -1,0 +1,46 @@
+asyncapi: 3.0.0
+id: urn:com:example
+info:
+  title: v3 optimize regression
+  version: 1.4.0
+operations:
+  A:
+    action: send
+    channel:
+      $ref: '#/channels/A'
+    messages:
+      - $ref: '#/channels/A/messages/A'
+channels:
+  A:
+    address: events.a
+    messages:
+      A:
+        $ref: '#/components/messages/A'
+components:
+  messages:
+    A:
+      contentType: application/json
+      payload:
+        allOf:
+          - $ref: '#/components/schemas/EventEnvelope'
+          - $ref: '#/components/schemas/EnvelopeOverrides'
+          - type: object
+            properties:
+              data:
+                $ref: '#/components/schemas/A'
+  schemas:
+    A:
+      type: object
+      properties:
+        a:
+          type: string
+    EnvelopeOverrides:
+      type: object
+      properties:
+        type:
+          type: string
+    EventEnvelope:
+      type: object
+      properties:
+        id:
+          type: string

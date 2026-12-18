@@ -68,7 +68,7 @@ const moveAllToComponentsExpectedResult: any[] = [
   {
     path: 'channels.UserSignedUp1.messages.myMessage.payload',
     action: 'move',
-    target: 'components.schemas.payload',
+    target: 'components.schemas.payload_2',
   },
   {
     path: 'channels.UserSignedUp1.messages.myMessage.payload.properties.displayName',
@@ -83,12 +83,12 @@ const moveAllToComponentsExpectedResult: any[] = [
   {
     path: 'channels.deleteAccount.messages.deleteUser.payload',
     action: 'move',
-    target: 'components.schemas.payload',
+    target: 'components.schemas.payload_3',
   },
   {
-    path: 'operations.user/deleteAccount.subscribe',
+    path: 'operations.user/deleteAccount\\.subscribe',
     action: 'move',
-    target: 'components.operations.subscribe',
+    target: 'components.operations.user/deleteAccount\\.subscribe',
   },
 ]
 const moveDuplicatesToComponentsExpectedResult: any[] = [

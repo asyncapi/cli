@@ -5,29 +5,22 @@ import { OptimizableComponentGroup, OptimizableComponent } from 'types'
 
 import { JSONPath } from 'jsonpath-plus'
 import chain from 'lodash/chain'
+import { decodeJsonPointer, escapePathToken, getAtPath } from './utils'
 
-export const toLodashPath = (jsonPointer: string): string => {
-  // Remove leading slash if present
-  if (jsonPointer.startsWith('/')) {
-    jsonPointer = jsonPointer.slice(1)
-  }
+export const toLodashPath = (jsonPointer: string, rootJson?: unknown): string => {
+  const tokens = decodeJsonPointer(jsonPointer)
+  let current: unknown = rootJson
 
-  // Split the JSON Pointer into tokens
-  const tokens = jsonPointer.split('/')
-
-  // Unescape the special characters and transform into Lodash path
   return tokens
     .map((token) => {
-      // Replace tilde representations
-      token = token.replace(/~1/g, '/')
-      token = token.replace(/~0/g, '~')
-
-      // Check if token can be treated as an array index (non-negative integer)
-      if (/^\d+$/.test(token)) {
+      const parentIsArray = Array.isArray(current)
+      if (current !== undefined) {
+        current = getAtPath(current, [token])
+      }
+      if ((parentIsArray || rootJson === undefined) && /^\d+$/.test(token)) {
         return `[${token}]`
       }
-      // For nested properties, use dot notation
-      return token
+      return escapePathToken(token)
     })
     .join('.')
 }
@@ -36,17 +29,18 @@ export const parseComponentsFromPath = (
   asyncAPIDocument: AsyncAPIDocumentInterface,
   paths: string[]
 ): OptimizableComponent[] => {
+  const rootJson = asyncAPIDocument.json()
   return chain(paths)
     .map((path) => {
       return JSONPath({
         resultType: 'all',
-        json: asyncAPIDocument.json(),
+        json: rootJson,
         path,
       })
     })
     .flatten()
     .map((component) => ({
-      path: toLodashPath(component.path),
+      path: toLodashPath(component.path, rootJson),
       component: component.value,
     }))
     .value()
@@ -55,6 +49,7 @@ export const parseComponentsFromPath = (
 export const getOptimizableComponents = (
   asyncAPIDocument: AsyncAPIDocumentInterface,
 ): OptimizableComponentGroup[] => {
+  const rootJson = asyncAPIDocument.json()
   const optimizeableComponents: OptimizableComponentGroup[] = []
   const getAllComponents = (type: string) => {
     // @ts-ignore
@@ -88,7 +83,7 @@ export const getOptimizableComponents = (
     optimizeableComponents.push({
       type,
       components: components.map((component: any) => ({
-        path: toLodashPath(component.jsonPath()),
+        path: toLodashPath(component.jsonPath(), rootJson),
         // eslint-disable-next-line @typescript-eslint/ban-ts-comment
         // @ts-ignore
         component: component.json(),

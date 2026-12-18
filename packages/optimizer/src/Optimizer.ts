@@ -22,7 +22,17 @@ import YAML from 'js-yaml'
 import merge from 'merge-deep'
 import * as _ from 'lodash'
 import { getOptimizableComponents } from './ComponentProvider'
-import { filterReportElements, hasParent, sortReportElements, toJS } from './utils'
+import {
+  encodeJsonPointer,
+  filterReportElements,
+  getAtPath,
+  hasParent,
+  parsePathTokens,
+  setAtPath,
+  sortReportElements,
+  toJS,
+  unsetAtPath,
+} from './utils'
 import Debug from 'debug'
 
 export enum Action {
@@ -75,7 +85,7 @@ export class Optimizer {
       )
     }
     this.components = getOptimizableComponents(parsedDocument.document)
-    const rawReports = this.reporters.map((reporter) => reporter(this.components))
+    const rawReports = this.reporters.map((reporter) => reporter(this.components, this.outputObject))
     const reportsWithParents = rawReports.map((report) => ({
       type: report.type,
       elements: report.elements.filter((reportElement) =>
@@ -162,40 +172,64 @@ export class Optimizer {
   }
 
   private removeEmptyParent(childPath: string): void {
-    const parentPath = childPath.substring(0, childPath.lastIndexOf('.'))
-    const parent = _.get(this.outputObject, parentPath)
+    const parentTokens = parsePathTokens(childPath).slice(0, -1)
+    if (parentTokens.length === 0) {
+      return
+    }
+    const parent = getAtPath(this.outputObject, parentTokens)
     if (_.isEmpty(parent)) {
-      _.unset(this.outputObject, parentPath)
+      unsetAtPath(this.outputObject, parentTokens)
+    }
+  }
+
+  private applyChange(change: ReportElement, debug: Debug.Debugger): void {
+    const sourceTokens = parsePathTokens(change.path)
+    switch (change.action) {
+      case Action.Move: {
+        if (!change.target) {
+          break
+        }
+        const targetTokens = parsePathTokens(change.target)
+        const value = getAtPath(this.outputObject, sourceTokens)
+        if (value === undefined) {
+          break
+        }
+        setAtPath(this.outputObject, targetTokens, value)
+        setAtPath(this.outputObject, sourceTokens, {
+          $ref: encodeJsonPointer(targetTokens),
+        })
+        debug('moved %s to %s', change.path, change.target)
+        break
+      }
+
+      case Action.Reuse: {
+        if (!change.target) {
+          break
+        }
+        const targetTokens = parsePathTokens(change.target)
+        if (getAtPath(this.outputObject, targetTokens) !== undefined) {
+          setAtPath(this.outputObject, sourceTokens, {
+            $ref: encodeJsonPointer(targetTokens),
+          })
+        }
+        debug('%s reused %s', change.path, change.target)
+        break
+      }
+
+      case Action.Remove:
+        unsetAtPath(this.outputObject, sourceTokens)
+        //if parent becomes empty after removing, parent should be removed as well.
+        this.removeEmptyParent(change.path)
+        debug('removed %s', change.path)
+        break
     }
   }
 
   private applyReport(changes: ReportElement[]): void {
     const debug = Debug('optimizer:applyReport')
     for (const change of changes) {
-      switch (change.action) {
-        case Action.Move:
-          _.set(this.outputObject, change.target as string, _.get(this.outputObject, change.path))
-          _.set(this.outputObject, change.path, {
-            $ref: `#/${change.target?.replace(/\./g, '/')}`,
-          })
-          debug('moved %s to %s', change.path, change.target)
-          break
-
-        case Action.Reuse:
-          if (_.get(this.outputObject, change.target as string)) {
-            _.set(this.outputObject, change.path, {
-              $ref: `#/${change.target?.replace(/\./g, '/')}`,
-            })
-          }
-          debug('%s reused %s', change.path, change.target)
-          break
-
-        case Action.Remove:
-          _.unset(this.outputObject, change.path)
-          //if parent becomes empty after removing, parent should be removed as well.
-          this.removeEmptyParent(change.path)
-          debug('removed %s', change.path)
-          break
+      if (hasParent(change, this.outputObject)) {
+        this.applyChange(change, debug)
       }
     }
   }
