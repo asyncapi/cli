@@ -586,4 +586,40 @@ describe('config:context, negative scenario', () => {
         });
     });
   }
+
+  describe('config:context:add (context already exists)', () => {
+    beforeEach(() => {
+      testHelper.deleteDummyContextFile();
+      testHelper.createDummyContextFile();
+    });
+
+    test
+      .stderr()
+      .stdout()
+      .command(['config:context:add', 'home', './test/specification.yml'])
+      .it('should fail when adding a context name that already exists.', (ctx, done) => {
+        expect(ctx.stdout).to.equals('');
+        expect(ctx.stderr).to.contain(
+          `ContextError: Context with name "home" already exists in context file "${CONTEXT_FILE_PATH}".`
+        );
+        expect(process.exitCode).to.equal(32);
+        done();
+      });
+
+    test
+      .stderr()
+      .stdout()
+      .command(['config:context:add', 'home', './test/specification.yml', '--json'])
+      .it('should return CONTEXT_ALREADY_EXISTS structured error with --json.', (ctx) => {
+        const result = parseErrorEnvelope(ctx.stdout);
+        expect(result.status).to.equal('error');
+        expect(result.data).to.equal(null);
+        expect(result.errors[0].code).to.equal('CONTEXT_ALREADY_EXISTS');
+        expect(result.errors[0].message).to.contain(
+          `Context with name "home" already exists in context file "${CONTEXT_FILE_PATH}".`
+        );
+        expect(ctx.stderr).to.equal('');
+        expect(process.exitCode).to.equal(32);
+      });
+  });
 });
