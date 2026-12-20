@@ -5,7 +5,7 @@ FROM node:24-alpine as build
 COPY ./ /tmp/source_code
 
 # Install dependencies
-RUN cd /tmp/source_code && npm install --ignore-scripts
+RUN cd /tmp/source_code && npm ci --ignore-scripts
 
 # Build the source code
 RUN cd /tmp/source_code && npm run build
@@ -23,6 +23,12 @@ RUN cp /tmp/source_code/oclif.manifest.json /libraries
 # Copy the bin directory to the /libraries directory
 RUN cp -r /tmp/source_code/bin /libraries
 
+# package.json "postinstall" points at scripts/enableAutoComplete.js — copy it so npm cannot fail looking for it
+RUN cp -r /tmp/source_code/scripts /libraries
+
+# Copy workspace packages (built optimizer, diff, and bundler) so "*" workspace dependencies resolve
+RUN cp -r /tmp/source_code/packages /libraries/packages
+
 # Remove everything inside /tmp
 RUN rm -rf /tmp/*
 
@@ -34,7 +40,7 @@ RUN apk add --no-cache bash git
 # Copy the libraries directory from the build stage
 COPY --from=build /libraries /libraries
 
-RUN cd /libraries && npm install --production --ignore-scripts
+RUN cd /libraries && npm ci --omit=dev --ignore-scripts
 
 # Create a non-root user
 # RUN addgroup -S myuser && adduser -S myuser -G myuser
