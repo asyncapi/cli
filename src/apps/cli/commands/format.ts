@@ -118,20 +118,10 @@ export default class Format extends Command {
   }
 
   private removeExtensionFromOutputPath(filename: string): string {
-    // Removes the extension from a filename if it is .json, .yaml, or .yml
-    // this is so that we can remove the provided extension name in the -o flag and
-    // apply our own extension name according to the content of the file
-    const validExtensions = ['json', 'yaml', 'yml'];
-
-    const parts = filename.split('.');
-
-    if (parts.length > 1) {
-      const extension = parts.pop()?.toLowerCase();
-      if (extension && validExtensions.includes(extension)) {
-        return parts.join('.');
-      }
+    const extension = path.extname(filename);
+    if (['.json', '.yaml', '.yml'].includes(extension.toLowerCase())) {
+      return filename.slice(0, -extension.length);
     }
-
     return filename;
   }
 }

@@ -1,3 +1,7 @@
+import { randomUUID } from 'node:crypto';
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { test } from '@oclif/test';
 import { NO_CONTEXTS_SAVED } from '../../src/errors/context-error';
 import TestHelper, { createMockServer, stopMockServer } from '../helpers/index';
@@ -147,6 +151,31 @@ describe('format', () => {
 
     afterEach(() => {
       testHelper.deleteDummyContextFile();
+    });
+
+    describe('when the output basename is a dotfile', () => {
+      const dir = join(tmpdir(), `asyncapi-format-${randomUUID()}`);
+      const output = join(dir, '.yaml');
+      const sibling = join(dir, '.json');
+
+      before(() => {
+        mkdirSync(dir);
+        writeFileSync(sibling, 'keep me');
+      });
+
+      after(() => {
+        rmSync(dir, { recursive: true, force: true });
+      });
+
+      test
+        .stderr()
+        .stdout()
+        .command(['format', yamlFilePath, '-f', 'json', '-o', output])
+        .it('preserves the basename without overwriting .json', (ctx) => {
+          expect(ctx.stderr).to.equal('');
+          expect(readFileSync(sibling, 'utf8')).to.equal('keep me');
+          expect(JSON.parse(readFileSync(`${output}.json`, 'utf8'))).to.have.property('asyncapi');
+        });
     });
 
     test
