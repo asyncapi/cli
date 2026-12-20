@@ -199,15 +199,19 @@ export async function validationMiddleware(
       );
     }
 
-    const validationService = new ValidationService(
-      {},
-      { cookie: req.header('cookie') || undefined },
-    );
     const resolveURL =
       req.header('x-asyncapi-resolve-url') ||
       req.header('referer') ||
       req.header('origin') ||
       '';
+
+    const validationService = new ValidationService(
+      {},
+      {
+        cookie: req.header('cookie') || undefined,
+        trustedOrigin: resolveURL || undefined,
+      },
+    );
 
     try {
       req.asyncapi = req.asyncapi || {};

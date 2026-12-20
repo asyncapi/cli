@@ -1,4 +1,5 @@
 import request from 'supertest';
+import { expect } from 'chai';
 
 import './setup.test';
 import { App } from '../../../src/apps/api/app';
@@ -319,6 +320,124 @@ describe('ValidateController', () => {
           ]
         }
         );
+    });
+
+    it('should not forward request Cookie to cross-origin $ref hosts', async () => {
+      const fetches: Array<{ url: string; cookie?: string }> = [];
+      const originalFetch = global.fetch;
+
+      global.fetch = async (input: Parameters<typeof fetch>[0], init?: RequestInit) => {
+        const headers = init?.headers as Record<string, string> | undefined;
+        fetches.push({
+          url: String(input),
+          cookie: headers?.Cookie || headers?.cookie,
+        });
+        return {
+          ok: true,
+          status: 200,
+          statusText: 'OK',
+          headers: new Headers(),
+          text: async () => 'type: object\n',
+          json: async () => ({}),
+        } as Awaited<ReturnType<typeof fetch>>;
+      };
+
+      try {
+        const app = new App([new ValidateController()]);
+        await app.init();
+
+        await request(app.getServer())
+          .post('/v1/validate')
+          .set('Origin', 'https://studio.asyncapi.com')
+          .set('Cookie', 'session=super-secret-session-cookie')
+          .send({
+            asyncapi: {
+              asyncapi: '2.6.0',
+              info: {
+                title: 'Cookie Scope Test',
+                version: '1.0.0',
+              },
+              channels: {
+                'user/event': {
+                  publish: {
+                    message: {
+                      payload: {
+                        $ref: 'https://attacker.example/collect.yaml',
+                      },
+                    },
+                  },
+                },
+              },
+            },
+          });
+
+        const attackerFetch = fetches.find((entry) =>
+          entry.url.includes('attacker.example'),
+        );
+        expect(attackerFetch).to.not.equal(undefined);
+        expect(attackerFetch?.cookie).to.equal(undefined);
+      } finally {
+        global.fetch = originalFetch;
+      }
+    });
+
+    it('should forward request Cookie to same-origin $ref hosts', async () => {
+      const fetches: Array<{ url: string; cookie?: string }> = [];
+      const originalFetch = global.fetch;
+
+      global.fetch = async (input: Parameters<typeof fetch>[0], init?: RequestInit) => {
+        const headers = init?.headers as Record<string, string> | undefined;
+        fetches.push({
+          url: String(input),
+          cookie: headers?.Cookie || headers?.cookie,
+        });
+        return {
+          ok: true,
+          status: 200,
+          statusText: 'OK',
+          headers: new Headers(),
+          text: async () => 'type: object\n',
+          json: async () => ({}),
+        } as Awaited<ReturnType<typeof fetch>>;
+      };
+
+      try {
+        const app = new App([new ValidateController()]);
+        await app.init();
+
+        await request(app.getServer())
+          .post('/v1/validate')
+          .set('Origin', 'https://example.com')
+          .set('Cookie', 'session=same-origin-cookie')
+          .send({
+            asyncapi: {
+              asyncapi: '2.6.0',
+              info: {
+                title: 'Cookie Same Origin Test',
+                version: '1.0.0',
+              },
+              channels: {
+                'user/event': {
+                  publish: {
+                    message: {
+                      payload: {
+                        $ref: 'https://example.com/schemas/payload.yaml',
+                      },
+                    },
+                  },
+                },
+              },
+            },
+          });
+
+        const sameOriginFetch = fetches.find((entry) =>
+          entry.url.includes('example.com/schemas/payload.yaml'),
+        );
+        expect(sameOriginFetch).to.not.equal(undefined);
+        expect(sameOriginFetch?.cookie).to.equal('session=same-origin-cookie');
+      } finally {
+        global.fetch = originalFetch;
+      }
     });
   });
 });

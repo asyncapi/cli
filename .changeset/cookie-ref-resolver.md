@@ -2,4 +2,4 @@
 "@asyncapi/cli": patch
 ---
 
-Forward request Cookie header when resolving remote $refs during API validation
+Forward request Cookie header only to same-origin remote $refs during API validation
