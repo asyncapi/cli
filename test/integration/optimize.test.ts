@@ -208,6 +208,33 @@ describe('optimize', () => {
       });
   });
 
+  describe('new-file output path parsing', () => {
+    const dottedDir = './test/fixtures/dummyspec/my.specs';
+    const dottedDirFile = `${dottedDir}/unoptimizedSpec`;
+    const dottedDirOptimized = `${dottedDir}/unoptimizedSpec_optimized.yaml`;
+
+    before(() => {
+      fs.ensureDirSync(dottedDir);
+      fs.copySync(unoptimizedYamlFile, dottedDirFile);
+    });
+
+    after(() => {
+      fs.removeSync(dottedDir);
+    });
+
+    test
+      .stderr()
+      .stdout()
+      .command(['optimize', dottedDirFile, '--no-tty', '-o', 'new-file'])
+      .it('keeps a dotted parent directory and adds an extension for extensionless input.', (ctx, done) => {
+        expect(ctx.stdout).to.contain('my.specs/unoptimizedSpec_optimized.yaml');
+        expect(ctx.stderr).to.equal('');
+        expect(fs.readFileSync(dottedDirOptimized, 'utf8')).to.contain('asyncapi: 2.0.0');
+        fs.unlinkSync(dottedDirOptimized);
+        done();
+      });
+  });
+
   describe('interactive terminal', () => {
     test
       .stub(inquirer, 'prompt', (stub) => stub.resolves({optimization: [Optimizations.REMOVE_COMPONENTS] , output: Outputs.TERMINAL}))
