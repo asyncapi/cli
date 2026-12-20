@@ -288,14 +288,7 @@ export default class Optimize extends Command {
     this.collectMetricsData(report);
 
     const specPath = specFile.getFilePath();
-    let newPath: string;
-
-    if (specPath) {
-      const pos = specPath.lastIndexOf('.');
-      newPath = `${specPath.substring(0, pos)}_optimized.${specPath.substring(pos + 1)}`;
-    } else {
-      newPath = `optimized-asyncapi.${fileFormat}`;
-    }
+    const newPath = optimizedOutputPath(specPath, fileFormat);
 
     let output: OptimizeData['output'] = null;
     let document: OptimizeData['document'] = null;
@@ -503,6 +496,25 @@ export default class Optimize extends Command {
       }
     }
   }
+}
+
+/**
+ * Builds the `--output=new-file` path for an optimized document.
+ *
+ * `_optimized` is appended to the file name stem only. The path is parsed with
+ * `path.parse` so dots in parent directories (`v1.0/asyncapi`), a leading `./`,
+ * a leading dot of a dotfile (`.asyncapi`) and a missing extension are never
+ * mistaken for an extension separator.
+ */
+export function optimizedOutputPath(
+  specPath: string | undefined,
+  fileFormat: string,
+): string {
+  if (!specPath) {
+    return `optimized-asyncapi.${fileFormat}`;
+  }
+  const { root, dir, name, ext } = path.parse(specPath);
+  return path.format({ root, dir, name: `${name}_optimized`, ext });
 }
 
 function noSpecFoundError(cause?: unknown): ApplicationError {
