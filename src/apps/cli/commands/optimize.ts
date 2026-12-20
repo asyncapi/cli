@@ -291,8 +291,9 @@ export default class Optimize extends Command {
     let newPath: string;
 
     if (specPath) {
-      const pos = specPath.lastIndexOf('.');
-      newPath = `${specPath.substring(0, pos)}_optimized.${specPath.substring(pos + 1)}`;
+      const { dir, name, ext } = path.parse(specPath);
+      const optimizedName = `${name}_optimized${ext || `.${fileFormat}`}`;
+      newPath = dir ? `${dir}${dir.endsWith(path.sep) ? '' : path.sep}${optimizedName}` : optimizedName;
     } else {
       newPath = `optimized-asyncapi.${fileFormat}`;
     }
