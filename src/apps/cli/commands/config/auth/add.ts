@@ -40,16 +40,25 @@ export default class AuthAdd extends Command {
   async run() {
     const { args, flags } = await this.parse(AuthAdd);
 
-    const isEnvVar = args.token.startsWith('$');
-    const tokenValue = isEnvVar ? args.token.slice(1) : args.token;
+    const envVarMatch = args.token.match(/^\$(?:\{([A-Za-z_][A-Za-z0-9_]*)\}|([A-Za-z_][A-Za-z0-9_]*))$/);
+    if (args.token.startsWith('$') && !envVarMatch) {
+      throw new ApplicationError(
+        CLI_ERROR_CODES.CLI_FLAG_VALUE_INVALID,
+        `❌ Invalid environment variable reference: ${args.token}. Use $VAR or \${VAR} with a valid variable name.`,
+      );
+    }
+    const isEnvVar = envVarMatch !== null;
+    const tokenValue = isEnvVar ? (envVarMatch[1] || envVarMatch[2]) : args.token;
 
-    // Parse headers into an object
+    // Parse headers into an object. Split on the first '=' only, so values
+    // containing '=' (cookies, Base64 padding, ...) are preserved intact.
     const headers: Record<string, string> = {};
     if (flags.header) {
       for (const headerEntry of flags.header) {
-        const [key, value] = headerEntry.split('=');
-        if (key && value) {
-          headers[key.trim()] = value.trim();
+        const separatorIndex = headerEntry.indexOf('=');
+        const key = separatorIndex === -1 ? '' : headerEntry.slice(0, separatorIndex).trim();
+        if (key) {
+          headers[key] = headerEntry.slice(separatorIndex + 1).trim();
         } else {
           this.warn(`⚠️ Ignored invalid header format: ${headerEntry}`);
         }
@@ -59,6 +68,7 @@ export default class AuthAdd extends Command {
     const entry: AuthEntry = {
       pattern: args.pattern,
       token: tokenValue,
+      tokenSource: isEnvVar ? 'environment' : 'literal',
       authType: flags['auth-type'] || 'Bearer',
       headers: Object.keys(headers).length ? headers : undefined,
     };

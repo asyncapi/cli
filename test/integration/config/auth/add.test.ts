@@ -41,6 +41,29 @@ describe('config:auth:add', () => {
         expect(ctx.stdout).to.include('Headers');
         expect(ctx.stdout).to.include('X-Custom');
       });
+
+    test
+      .stdout()
+      .stderr()
+      .command(['config:auth:add', 'https://github.com/**', '${GITHUB_TOKEN}'])
+      .it('should detect ${VAR} env var reference', (ctx) => {
+        expect(ctx.stdout).to.include('env var');
+        expect(ctx.stdout).to.include('GITHUB_TOKEN');
+        expect(ctx.stdout).to.not.include('${GITHUB_TOKEN}');
+      });
+
+    test
+      .stdout()
+      .stderr()
+      .command([
+        'config:auth:add', 'https://api.com/**', 'tok',
+        '-h', 'Cookie=session=abc123',
+        '-h', 'Authorization=Basic dXNlcjpwYXNz==',
+      ])
+      .it('should preserve "=" characters in header values', (ctx) => {
+        expect(ctx.stdout).to.include('session=abc123');
+        expect(ctx.stdout).to.include('Basic dXNlcjpwYXNz==');
+      });
   });
 
   describe('with invalid header format', () => {
