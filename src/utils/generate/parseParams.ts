@@ -37,7 +37,7 @@ export function mapBaseURLParser(input?: string) {
 
   // For Windows paths like <url>:D:/path or <url>:C:\path, split at the colon before the drive letter
   let delimiterIndex = -1;
-  const winDriveMatch = /:([a-zA-Z]:(?:[\\/].*)?)$/.exec(input);
+  const winDriveMatch = (/:([a-zA-Z]:(?:[\\/].*)?)$/).exec(input);
   if (winDriveMatch) {
     delimiterIndex = input.length - winDriveMatch[0].length;
   } else {
