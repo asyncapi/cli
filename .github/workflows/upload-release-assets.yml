@@ -103,6 +103,10 @@ jobs:
       - name: Build project
         shell: bash
         run: npm run prepublishOnly
+      - name: Install apt-utils
+        if: matrix.npm_script == 'pack:linux'
+        run: sudo apt-get update && sudo apt-get install -y apt-utils
+
       - name: Assets generation
         shell: bash
         run: npm run ${{ matrix.npm_script }}
