@@ -52,15 +52,129 @@ interface GitHubFileInfo {
   type: string;
 }
 
+export interface HttpResolverOptions {
+  /** Optional Cookie header value to forward when fetching remote $refs */
+  cookie?: string;
+  /**
+   * Trusted document origin (from x-asyncapi-resolve-url / referer / origin).
+   * Cookies are only forwarded to URLs with this same origin.
+   */
+  trustedOrigin?: string;
+}
+
+const MAX_REDIRECTS = 5;
+
+const SENSITIVE_HEADER_NAMES = new Set(['cookie', 'authorization']);
+
+function isGitHubHost(hostname: string): boolean {
+  const host = hostname.toLowerCase();
+  return (
+    host === 'github.com' ||
+    host === 'api.github.com' ||
+    host === 'raw.githubusercontent.com' ||
+    host.endsWith('.github.com') ||
+    host.endsWith('.githubusercontent.com')
+  );
+}
+
 /**
- * Helper function to fetch with error handling
+ * Returns true only when the target URL may receive the caller's Cookie header.
+ * Cookies are never sent without a trusted origin, never to GitHub hosts, and
+ * only to same-origin targets relative to trustedOrigin.
+ */
+export function isTrustedCookieUrl(
+  targetUrl: string,
+  trustedOrigin?: string,
+): boolean {
+  if (!trustedOrigin?.trim()) {
+    return false;
+  }
+
+  try {
+    const target = new URL(targetUrl);
+    if (isGitHubHost(target.hostname)) {
+      return false;
+    }
+
+    const trusted = new URL(trustedOrigin);
+    return (
+      target.protocol === trusted.protocol &&
+      target.hostname === trusted.hostname &&
+      target.port === trusted.port
+    );
+  } catch {
+    return false;
+  }
+}
+
+/** Clone headers without Cookie / Authorization (and case variants). */
+export function stripSensitiveHeaders(
+  headers: Record<string, string>,
+): Record<string, string> {
+  const result: Record<string, string> = {};
+  for (const [key, value] of Object.entries(headers)) {
+    if (!SENSITIVE_HEADER_NAMES.has(key.toLowerCase())) {
+      result[key] = value;
+    }
+  }
+  return result;
+}
+
+/** Copy headers without any casing of `name`. */
+function omitHeader(
+  headers: Record<string, string>,
+  name: string,
+): Record<string, string> {
+  const normalized = name.toLowerCase();
+  const result: Record<string, string> = {};
+  for (const [key, value] of Object.entries(headers)) {
+    if (key.toLowerCase() !== normalized) {
+      result[key] = value;
+    }
+  }
+  return result;
+}
+
+/**
+ * Fetch with manual redirect handling so Cookie/Authorization are not
+ * blindly forwarded across cross-origin redirects.
  */
 const fetchWithErrorHandling = async (
   url: string,
   headers: Record<string, string>,
   errorMessage: string,
+  options: { trustedOrigin?: string; redirectCount?: number } = {},
 ): Promise<Response> => {
-  const res = await fetch(url, { headers });
+  const redirectCount = options.redirectCount ?? 0;
+  const res = await fetch(url, { headers, redirect: 'manual' });
+
+  if (res.status >= 300 && res.status < 400) {
+    if (redirectCount >= MAX_REDIRECTS) {
+      throw new Error(`${errorMessage}: too many redirects for ${url}`);
+    }
+    const location = res.headers.get('location');
+    if (!location) {
+      throw new Error(`${errorMessage}: redirect without location for ${url}`);
+    }
+
+    const nextUrl = new URL(location, url).href;
+    const sameOrigin = new URL(url).origin === new URL(nextUrl).origin;
+
+    // Cross-origin hops drop Cookie and Authorization in any casing.
+    // Same-origin hops drop Cookie unless the target is the trusted origin.
+    let nextHeaders = sameOrigin
+      ? { ...headers }
+      : stripSensitiveHeaders(headers);
+    if (!isTrustedCookieUrl(nextUrl, options.trustedOrigin)) {
+      nextHeaders = omitHeader(nextHeaders, 'cookie');
+    }
+
+    return fetchWithErrorHandling(nextUrl, nextHeaders, errorMessage, {
+      trustedOrigin: options.trustedOrigin,
+      redirectCount: redirectCount + 1,
+    });
+  }
+
   if (!res.ok) {
     throw new ApplicationError(
       CLI_ERROR_CODES.REMOTE_REFERENCE_FETCH_FAILED,
@@ -72,17 +186,29 @@ const fetchWithErrorHandling = async (
 };
 
 /**
- * Helper function to fetch content from GitHub API
+ * Helper function to fetch content from GitHub API.
+ * Sensitive headers are stripped before fetching download_url.
  */
 const fetchGitHubApiContent = async (
   url: string,
   headers: Record<string, string>,
+  trustedOrigin?: string,
 ): Promise<string> => {
-  headers['Accept'] = 'application/vnd.github.v3+json';
+  // Never send caller cookies (any casing) to the GitHub API.
+  // Authorization stays so private-repo tokens still authenticate this call.
+  const apiHeaders = omitHeader(
+    {
+      ...headers,
+      Accept: 'application/vnd.github.v3+json',
+    },
+    'cookie',
+  );
+
   const res = await fetchWithErrorHandling(
     url,
-    headers,
+    apiHeaders,
     'Failed to fetch GitHub API URL',
+    { trustedOrigin },
   );
   const fileInfo = (await res.json()) as GitHubFileInfo;
 
@@ -96,32 +222,39 @@ const fetchGitHubApiContent = async (
 
   const contentRes = await fetchWithErrorHandling(
     fileInfo.download_url,
-    headers,
+    stripSensitiveHeaders(apiHeaders),
     'Failed to fetch content from download URL',
+    { trustedOrigin },
   );
   return await contentRes.text();
 };
 
-/**
- * Custom resolver for private repositories
- */
-const createHttpWithAuthResolver = () => ({
-  schema: 'https',
-  order: 1,
+function createResolverRead(options: HttpResolverOptions) {
+  const cookie = options.cookie?.trim() || undefined;
+  const trustedOrigin = options.trustedOrigin?.trim() || undefined;
 
-  read: async (uri: any) => {
+  return async (uri: any) => {
     let url = uri.toString();
 
-    // Default headers
     const headers: Record<string, string> = {
       'User-Agent': 'AsyncAPI-CLI',
     };
 
-    const authInfo = await ConfigService.getAuthForUrl(url);
+    const forwardCookie = Boolean(
+      cookie && isTrustedCookieUrl(url, trustedOrigin),
+    );
 
-    if (authInfo) {
-      headers['Authorization'] = `${authInfo.authType} ${authInfo.token}`;
-      Object.assign(headers, authInfo.headers); // merge custom headers
+    if (forwardCookie) {
+      // Client-authenticated same-origin fetch: do not mix with server-side auth
+      headers.Cookie = cookie as string;
+    } else {
+      const authInfo = await ConfigService.getAuthForUrl(url);
+      if (authInfo) {
+        headers.Authorization = `${authInfo.authType} ${authInfo.token}`;
+        for (const [key, value] of Object.entries(authInfo.headers || {})) {
+          headers[key] = value;
+        }
+      }
     }
 
     if (isValidGitHubBlobUrl(url)) {
@@ -129,14 +262,15 @@ const createHttpWithAuthResolver = () => ({
     }
 
     if (url.includes('api.github.com')) {
-      return await fetchGitHubApiContent(url, headers);
+      return await fetchGitHubApiContent(url, headers, trustedOrigin);
     }
     if (url.includes('raw.githubusercontent.com')) {
-      headers['Accept'] = 'application/vnd.github.v3.raw';
+      headers.Accept = 'application/vnd.github.v3.raw';
       const res = await fetchWithErrorHandling(
         url,
         headers,
         'Failed to fetch GitHub URL',
+        { trustedOrigin },
       );
       return await res.text();
     }
@@ -144,10 +278,35 @@ const createHttpWithAuthResolver = () => ({
       url,
       headers,
       'Failed to fetch URL',
+      { trustedOrigin },
     );
     return await res.text();
-  },
+  };
+}
+
+/**
+ * HTTPS resolver for private repos and same-origin cookie-authenticated refs.
+ */
+export const createHttpWithAuthResolver = (
+  options: HttpResolverOptions = {},
+) => ({
+  schema: 'https' as const,
+  order: 1,
+  read: createResolverRead(options),
 });
+
+/**
+ * HTTP + HTTPS resolvers sharing the same read logic (parser matches by schema).
+ */
+export const createHttpWithAuthResolvers = (
+  options: HttpResolverOptions = {},
+) => {
+  const read = createResolverRead(options);
+  return [
+    { schema: 'https' as const, order: 1, read },
+    { schema: 'http' as const, order: 1, read },
+  ];
+};
 
 const { writeFile } = promises;
 
@@ -178,10 +337,15 @@ const validFormats = [
 
 export class ValidationService extends BaseService {
   private parser: Parser;
+  private readonly httpOptions: HttpResolverOptions;
 
-  constructor(parserOptions: ParserOptions = {}) {
-    super(); 
-    // Create parser with custom GitHub resolver
+  constructor(
+    parserOptions: ParserOptions = {},
+    httpOptions: HttpResolverOptions = {},
+  ) {
+    super();
+    this.httpOptions = httpOptions;
+    // Create parser with custom GitHub / cookie-aware HTTP resolver
     const customParserOptions = {
       ...parserOptions,
       __unstable: {
@@ -190,7 +354,7 @@ export class ValidationService extends BaseService {
           ...parserOptions.__unstable?.resolver,
           cache: false,
           resolvers: [
-            createHttpWithAuthResolver(),
+            ...createHttpWithAuthResolvers(httpOptions),
             ...(parserOptions.__unstable?.resolver?.resolvers || [])
           ],
         },
@@ -313,7 +477,7 @@ export class ValidationService extends BaseService {
       __unstable: {
         resolver: {
           cache: false,
-          resolvers: [createHttpWithAuthResolver()],
+          resolvers: [...createHttpWithAuthResolvers(this.httpOptions)],
         },
       },
     });
