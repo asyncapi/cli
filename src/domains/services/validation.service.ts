@@ -120,6 +120,21 @@ export function stripSensitiveHeaders(
   return result;
 }
 
+/** Copy headers without any casing of `name`. */
+function omitHeader(
+  headers: Record<string, string>,
+  name: string,
+): Record<string, string> {
+  const normalized = name.toLowerCase();
+  const result: Record<string, string> = {};
+  for (const [key, value] of Object.entries(headers)) {
+    if (key.toLowerCase() !== normalized) {
+      result[key] = value;
+    }
+  }
+  return result;
+}
+
 /**
  * Fetch with manual redirect handling so Cookie/Authorization are not
  * blindly forwarded across cross-origin redirects.
@@ -143,16 +158,15 @@ const fetchWithErrorHandling = async (
     }
 
     const nextUrl = new URL(location, url).href;
-    const nextHeaders = { ...headers };
     const sameOrigin = new URL(url).origin === new URL(nextUrl).origin;
 
-    if (!sameOrigin || !isTrustedCookieUrl(nextUrl, options.trustedOrigin)) {
-      delete nextHeaders.Cookie;
-      delete nextHeaders.cookie;
-    }
-    if (!sameOrigin) {
-      delete nextHeaders.Authorization;
-      delete nextHeaders.authorization;
+    // Cross-origin hops drop Cookie and Authorization in any casing.
+    // Same-origin hops drop Cookie unless the target is the trusted origin.
+    let nextHeaders = sameOrigin
+      ? { ...headers }
+      : stripSensitiveHeaders(headers);
+    if (!isTrustedCookieUrl(nextUrl, options.trustedOrigin)) {
+      nextHeaders = omitHeader(nextHeaders, 'cookie');
     }
 
     return fetchWithErrorHandling(nextUrl, nextHeaders, errorMessage, {
@@ -180,13 +194,15 @@ const fetchGitHubApiContent = async (
   headers: Record<string, string>,
   trustedOrigin?: string,
 ): Promise<string> => {
-  const apiHeaders: Record<string, string> = {
-    ...headers,
-    Accept: 'application/vnd.github.v3+json',
-  };
-  // Never send caller cookies to GitHub API
-  delete apiHeaders.Cookie;
-  delete apiHeaders.cookie;
+  // Never send caller cookies (any casing) to the GitHub API.
+  // Authorization stays so private-repo tokens still authenticate this call.
+  const apiHeaders = omitHeader(
+    {
+      ...headers,
+      Accept: 'application/vnd.github.v3+json',
+    },
+    'cookie',
+  );
 
   const res = await fetchWithErrorHandling(
     url,
@@ -236,10 +252,6 @@ function createResolverRead(options: HttpResolverOptions) {
       if (authInfo) {
         headers.Authorization = `${authInfo.authType} ${authInfo.token}`;
         for (const [key, value] of Object.entries(authInfo.headers || {})) {
-          // Avoid duplicate Cookie / cookie headers from auth config
-          if (key.toLowerCase() === 'cookie') {
-            continue;
-          }
           headers[key] = value;
         }
       }

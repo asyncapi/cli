@@ -202,6 +202,27 @@ describe('createHttpWithAuthResolver()', () => {
     expect(captured[0]?.headers.Authorization).to.equal('Bearer secret-token');
   });
 
+  it('forwards a config cookie when the client cookie is not forwarded', async () => {
+    ConfigService.getAuthForUrl = async () => ({
+      token: 'secret-token',
+      authType: 'Bearer',
+      headers: { cookie: 'from-config=1' },
+    });
+
+    const resolver = createHttpWithAuthResolver({
+      cookie: 'session=secret',
+      trustedOrigin: 'https://studio.asyncapi.com',
+    });
+
+    await resolver.read({
+      toString: () => 'https://example.com/private/schema.yaml',
+    });
+
+    expect(captured[0]?.headers.Cookie).to.equal(undefined);
+    expect(captured[0]?.headers.cookie).to.equal('from-config=1');
+    expect(captured[0]?.headers.Authorization).to.equal('Bearer secret-token');
+  });
+
   it('does not mix server auth with client Cookie on same-origin cookie fetch', async () => {
     ConfigService.getAuthForUrl = async () => ({
       token: 'secret-token',
@@ -262,6 +283,52 @@ describe('createHttpWithAuthResolver()', () => {
     expect(captured[1]?.headers.Cookie).to.equal(undefined);
   });
 
+  it('strips mixed-case Authorization on cross-origin redirects', async () => {
+    ConfigService.getAuthForUrl = async () => ({
+      token: 't1',
+      authType: 'Bearer',
+      headers: { AUTHORIZATION: 'Bearer override-mixed' },
+    });
+
+    let call = 0;
+    global.fetch = async (input: Parameters<typeof fetch>[0], init?: RequestInit) => {
+      const headers = { ...(init?.headers as Record<string, string>) };
+      captured.push({ url: String(input), headers, redirect: init?.redirect });
+      call += 1;
+      if (call === 1) {
+        return {
+          ok: false,
+          status: 302,
+          statusText: 'Found',
+          headers: new Headers({ location: 'https://other.example/b.yaml' }),
+          text: async () => '',
+          json: async () => ({}),
+        } as Awaited<ReturnType<typeof fetch>>;
+      }
+      return {
+        ok: true,
+        status: 200,
+        statusText: 'OK',
+        headers: new Headers(),
+        text: async () => 'resolved-content',
+        json: async () => ({}),
+      } as Awaited<ReturnType<typeof fetch>>;
+    };
+
+    const resolver = createHttpWithAuthResolver();
+
+    const result = await resolver.read({
+      toString: () => 'https://example.com/a.yaml',
+    });
+
+    expect(result).to.equal('resolved-content');
+    expect(captured[0]?.headers.Authorization).to.equal('Bearer t1');
+    expect(captured[0]?.headers.AUTHORIZATION).to.equal('Bearer override-mixed');
+    expect(captured[1]?.url).to.equal('https://other.example/b.yaml');
+    expect(captured[1]?.headers.Authorization).to.equal(undefined);
+    expect(captured[1]?.headers.AUTHORIZATION).to.equal(undefined);
+  });
+
   it('strips sensitive headers when fetching GitHub download_url', async () => {
     ConfigService.getAuthForUrl = async () => ({
       token: 'gh-token',
@@ -311,6 +378,56 @@ describe('createHttpWithAuthResolver()', () => {
     expect(captured[1]?.url).to.include('raw.githubusercontent.com');
     expect(captured[1]?.headers.Cookie).to.equal(undefined);
     expect(captured[1]?.headers.Authorization).to.equal(undefined);
+  });
+
+  it('does not send a config COOKIE header to the GitHub API', async () => {
+    ConfigService.getAuthForUrl = async () => ({
+      token: 'gh-token',
+      authType: 'Bearer',
+      headers: { COOKIE: 'config-cookie=1' },
+    });
+
+    let call = 0;
+    global.fetch = async (input: Parameters<typeof fetch>[0], init?: RequestInit) => {
+      const headers = { ...(init?.headers as Record<string, string>) };
+      captured.push({ url: String(input), headers, redirect: init?.redirect });
+      call += 1;
+      if (call === 1) {
+        return {
+          ok: true,
+          status: 200,
+          statusText: 'OK',
+          headers: new Headers(),
+          text: async () => '',
+          json: async () => ({
+            download_url: 'https://raw.githubusercontent.com/org/repo/main/schema.yaml',
+          }),
+        } as Awaited<ReturnType<typeof fetch>>;
+      }
+      return {
+        ok: true,
+        status: 200,
+        statusText: 'OK',
+        headers: new Headers(),
+        text: async () => 'schema-body',
+        json: async () => ({}),
+      } as Awaited<ReturnType<typeof fetch>>;
+    };
+
+    const resolver = createHttpWithAuthResolver({
+      cookie: 'session=secret',
+      trustedOrigin: 'https://studio.asyncapi.com',
+    });
+
+    const result = await resolver.read({
+      toString: () => 'https://api.github.com/repos/org/repo/contents/schema.yaml',
+    });
+
+    expect(result).to.equal('schema-body');
+    expect(captured[0]?.headers.COOKIE).to.equal(undefined);
+    expect(captured[0]?.headers.Cookie).to.equal(undefined);
+    expect(captured[0]?.headers.cookie).to.equal(undefined);
+    expect(captured[0]?.headers.Authorization).to.equal('Bearer gh-token');
   });
 });
 
