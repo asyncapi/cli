@@ -40,9 +40,22 @@ export class ArchiverService {
   }
 
   public async finalize(archive: Archiver) {
-    await new Promise<void>((resolve) => {
-      // wait for end stream
-      archive.on('end', resolve);
+    await new Promise<void>((resolve, reject) => {
+      const cleanup = () => {
+        archive.off('end', onEnd);
+        archive.off('error', onError);
+      };
+      const onEnd = () => {
+        cleanup();
+        resolve();
+      };
+      const onError = (err: Error) => {
+        cleanup();
+        reject(err);
+      };
+
+      archive.on('end', onEnd);
+      archive.on('error', onError);
       archive.finalize();
     });
   }

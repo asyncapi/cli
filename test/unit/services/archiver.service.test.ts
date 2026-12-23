@@ -114,4 +114,24 @@ channels: {}`;
       }
     });
   });
+
+  describe('finalize()', () => {
+    it('should reject when archive emits an error', async () => {
+      const zip = archiverService.createZip();
+      const emitError = new Error('archive failure');
+
+      (zip as any).finalize = () => {
+        zip.emit('error', emitError);
+      };
+
+      let caught: unknown;
+      try {
+        await archiverService.finalize(zip);
+      } catch (err) {
+        caught = err;
+      }
+
+      expect(caught).to.equal(emitError);
+    });
+  });
 });

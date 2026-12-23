@@ -2,6 +2,7 @@ import fs from 'fs';
 import path from 'path';
 import { NextFunction, Request, Response, Router } from 'express';
 import Ajv from 'ajv';
+import { Archiver } from 'archiver';
 
 import { Controller, GenerationOptions } from '@/interfaces';
 
@@ -30,9 +31,8 @@ export class GenerateController implements Controller {
     //   return next(err);
     // }
 
-    const zip = this.archiverService.createZip(res);
-
     let tmpDir: string | undefined;
+    let zip: Archiver | undefined;
     try {
       tmpDir = await this.archiverService.createTempDirectory();
       const { asyncapi, template, parameters } = req.body;
@@ -76,12 +76,19 @@ export class GenerateController implements Controller {
         );
       }
 
+      zip = this.archiverService.createZip(res);
       this.archiverService.appendDirectory(zip, tmpDir, 'template');
       this.archiverService.appendAsyncAPIDocument(zip, asyncapi);
 
       res.status(200);
       return await this.archiverService.finalize(zip);
     } catch (err: unknown) {
+      if (zip && !res.headersSent) {
+        zip.unpipe(res);
+        zip.abort();
+        res.removeHeader('Content-Disposition');
+        res.removeHeader('Content-Type');
+      }
       return next(
         new ProblemException({
           type: 'internal-server-error',
