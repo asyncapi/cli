@@ -5,10 +5,13 @@ import { promises as fs } from 'fs';
 
 describe('new:file - interactive mode', () => {
   const uniqueTestFile = `test-new-file-interactive-${Date.now()}.yaml`;
+  const uniqueExampleTestFile = `test-new-file-examples-${Date.now()}.yaml`;
   const testFilePath = path.resolve(process.cwd(), uniqueTestFile);
+  const exampleTestFilePath = path.resolve(process.cwd(), uniqueExampleTestFile);
 
   after(async () => {
     try { await fs.unlink(testFilePath); } catch { /* ignore */ }
+    try { await fs.unlink(exampleTestFilePath); } catch { /* ignore */ }
   });
 
   describe('interactive prompts with inquirer stub', () => {
@@ -44,6 +47,29 @@ describe('new:file - interactive mode', () => {
       .stderr()
       .command(['new:file'])
       .it('should create file with interactive filename prompt', (ctx) => {
+        expect(ctx.stdout).to.include('successfully created');
+      });
+
+    test
+      .stub(inquirer, 'prompt', (stub: any) =>
+        stub.callsFake((questions: any[]) => {
+          const names = questions.map((q) => q.name);
+          expect(names).to.include('use-example');
+          expect(names).to.include('selectedTemplate');
+          const templateQuestion = questions.find((q) => q.name === 'selectedTemplate');
+          expect(templateQuestion.choices).to.be.an('array');
+          expect(templateQuestion.choices.length).to.be.greaterThan(0);
+          return Promise.resolve({
+            filename: uniqueExampleTestFile,
+            'use-example': false,
+            studio: false,
+          });
+        })
+      )
+      .stdout()
+      .stderr()
+      .command(['new:file'])
+      .it('should offer examples prompt in interactive mode', (ctx) => {
         expect(ctx.stdout).to.include('successfully created');
       });
   });
