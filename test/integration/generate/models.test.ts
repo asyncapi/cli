@@ -1,4 +1,5 @@
 import { expect, test } from '@oclif/test';
+import fs from 'fs';
 import path from 'path';
 import { rimrafSync } from 'rimraf';
 import { createMockServer, stopMockServer } from '../../helpers/index';
@@ -43,6 +44,18 @@ describe('models', () => {
     .stdout()
     .command([...generalOptions, 'typescript', './test/fixtures/specification.yml'])
     .it('works when file path is passed without specified output directory', (ctx, done) => {
+      expect(ctx.stdout).to.contain('AsyncAPI Generate Models');
+      expect(ctx.stdout).to.match(/Successfully generated the following models:\s+## Model name:/);
+      expect(fs.existsSync(path.resolve('stdout'))).to.equal(false);
+      done();
+    });
+
+  test
+    .stderr()
+    .stdout()
+    .command([...generalOptions, 'typescript', './test/fixtures/specification.yml', '--no-interactive'])
+    .it('skips interactive intro banner when --no-interactive is passed', (ctx, done) => {
+      expect(ctx.stdout).to.not.contain('AsyncAPI Generate Models');
       expect(ctx.stdout).to.match(/Successfully generated the following models:\s+## Model name:/);
       done();
     });

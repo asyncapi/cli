@@ -56,10 +56,11 @@ export default class Models extends Command {
     const warnings: string[] = [];
     const s = json ? { start: () => undefined, stop: () => undefined } : spinner();
     s.start('Generating models...');
+    const toFiles = Boolean(output && output !== 'stdout');
     let generatedModels;
     try {
       generatedModels = await generateModels(
-        { ...flags, output },
+        { ...flags, output: toFiles ? output : undefined },
         document,
         json
           ? this.createCollectingLogger(logs, warnings)
@@ -75,7 +76,6 @@ export default class Models extends Command {
       );
     }
 
-    const toFiles = Boolean(output && output !== 'stdout');
     const summary = toFiles
       ? generatedModels.map((model) => model.modelName).join(', ')
       : generatedModels
@@ -103,12 +103,12 @@ export default class Models extends Command {
     let { language, file } = args;
     let { output } = flags;
 
-    if (flags['no-interactive'] && !json) {
+    if (!flags['no-interactive'] && !json) {
       intro(inverse('AsyncAPI Generate Models'));
       ({ language, file, output } = await this.parseArgs(args, output));
     }
 
-    if (json && (!language || !file)) {
+    if ((json || flags['no-interactive']) && (!language || !file)) {
       const missing = [language ? '' : 'language', file ? '' : 'AsyncAPI document'].filter(Boolean);
       throw new ApplicationError(
         CLI_ERROR_CODES.CLI_ARGUMENT_REQUIRED,
