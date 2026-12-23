@@ -24,11 +24,14 @@ interface IExample {
   value: string;
 }
 
+export function getExamplesJsonPath(): string {
+  return resolve(__dirname, '../../../../../assets/examples/examples.json');
+}
+
 function loadExampleFile(): IExample[] {
-  const exampleFiles = readFileSync(
-    resolve(__dirname, '../../../../../assets/examples/examples.json'),
-    { encoding: 'utf8' },
-  );
+  const exampleFiles = readFileSync(getExamplesJsonPath(), {
+    encoding: 'utf8',
+  });
   return JSON.parse(exampleFiles);
 }
 
@@ -132,11 +135,7 @@ export default class NewFile extends Command {
     }
 
     try {
-      const exampleFiles = await readFile(
-        resolve(__dirname, '../../assets/examples/examples.json'),
-        { encoding: 'utf8' },
-      );
-      examples = JSON.parse(exampleFiles);
+      examples = loadExampleFile();
     } catch {
       // no examples found
     }
