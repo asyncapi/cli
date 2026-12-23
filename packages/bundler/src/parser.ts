@@ -1,10 +1,14 @@
-import $RefParser from '@apidevtools/json-schema-ref-parser';
+import $RefParser, {
+  dereferenceInternal,
+  getJsonSchemaRefParserDefaultOptions,
+  JSONParserErrorGroup,
+} from '@apidevtools/json-schema-ref-parser';
+import structuredClone from '@ungap/structured-clone';
 import { markReferenceError } from './errors';
+import { collectV3ReferenceMappings, rewriteAndHoistV3Refs } from './v3-refs';
 
 import type { ParserOptions as $RefParserOptions } from '@apidevtools/json-schema-ref-parser';
 import type { AsyncAPIObject, Options as BundlerOptions } from './spec-types';
-
-let RefParserOptions: $RefParserOptions;
 
 /**
  * Function fully dereferences the provided AsyncAPI Document.
@@ -18,10 +22,12 @@ export async function parse(
   specVersion: number,
   options: BundlerOptions = {}
 ) {
+  let refParserOptions: $RefParserOptions = {};
+
   // Later major versions can be added as cases. An unknown version falls through with no exclusions.
   switch (specVersion) {
     case 2:
-      RefParserOptions = {
+      refParserOptions = {
         dereference: {
           circular: false,
           excludedPathMatcher: (): boolean => false,
@@ -34,7 +40,7 @@ export async function parse(
       };
       break;
     case 3:
-      RefParserOptions = {
+      refParserOptions = {
         dereference: {
           circular: false,
           excludedPathMatcher: (path: string): any => {
@@ -67,7 +73,41 @@ export async function parse(
   }
 
   try {
-    return await $RefParser.dereference(JSONSchema, RefParserOptions) as AsyncAPIObject;
+    if (specVersion === 3) {
+      const refParser = new $RefParser();
+      const $refs = await refParser.resolve(JSONSchema, refParserOptions);
+      const rootDocKey = $refs.paths()[0];
+      const docMap = structuredClone($refs.values()) as Record<string, unknown>;
+      const analysis = collectV3ReferenceMappings(
+        docMap[rootDocKey],
+        rootDocKey,
+        docMap
+      );
+
+      const defaultOptions = getJsonSchemaRefParserDefaultOptions();
+      dereferenceInternal(refParser, {
+        ...defaultOptions,
+        ...refParserOptions,
+        dereference: {
+          ...defaultOptions.dereference,
+          ...refParserOptions.dereference,
+        },
+      } as any);
+
+      const errors = JSONParserErrorGroup.getParserErrors(refParser);
+      if (errors.length > 0) {
+        throw new JSONParserErrorGroup(refParser);
+      }
+
+      const dereferenced = refParser.schema as AsyncAPIObject;
+      rewriteAndHoistV3Refs(dereferenced, analysis, docMap, options);
+      return dereferenced;
+    }
+
+    return (await $RefParser.dereference(
+      JSONSchema,
+      refParserOptions
+    )) as AsyncAPIObject;
   } catch (err) {
     throw markReferenceError(err);
   }

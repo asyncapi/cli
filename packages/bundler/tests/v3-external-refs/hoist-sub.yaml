@@ -1,0 +1,34 @@
+components:
+  operations:
+    sendOrder:
+      action: send
+      channel:
+        $ref: '#/components/channels/ordersChannel'
+      messages:
+        - $ref: '#/components/channels/ordersChannel/messages/orderCreated'
+      reply:
+        channel:
+          $ref: '#/components/channels/replyChannel'
+        messages:
+          - $ref: '#/components/channels/replyChannel/messages/orderAck'
+  channels:
+    ordersChannel:
+      address: orders.created
+      servers:
+        - $ref: './common.yaml#/servers/nats'
+      messages:
+        orderCreated:
+          $ref: '#/components/messages/orderCreated'
+    replyChannel:
+      address: orders.ack
+      messages:
+        orderAck:
+          payload:
+            type: string
+  messages:
+    orderCreated:
+      payload:
+        type: object
+        properties:
+          id:
+            type: string

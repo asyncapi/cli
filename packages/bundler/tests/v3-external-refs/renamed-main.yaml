@@ -1,0 +1,10 @@
+asyncapi: 3.0.0
+info:
+  title: renamed and escaped channel demo
+  version: '1'
+channels:
+  'orders/created':
+    $ref: './_sub.yaml#/components/channels/A'
+operations:
+  sendOrder:
+    $ref: './_sub.yaml#/components/operations/A'

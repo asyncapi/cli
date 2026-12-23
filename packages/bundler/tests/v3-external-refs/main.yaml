@@ -1,0 +1,10 @@
+asyncapi: 3.0.0
+info:
+  title: demo
+  version: '1'
+operations:
+  A:
+    $ref: './_sub.yaml#/components/operations/A'
+channels:
+  A:
+    $ref: './_sub.yaml#/components/channels/A'

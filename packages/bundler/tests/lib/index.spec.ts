@@ -372,6 +372,202 @@ describe('[integration testing] bundler should ', () => {
 
     expect(document.json()).toMatchObject(resultingObject);
   });
+
+  test('should rewrite preserved v3 operation channel and message refs pulled from external files (#1989)', async () => {
+    const document = await bundle('./tests/v3-external-refs/main.yaml');
+
+    expect(document.json()).toEqual({
+      asyncapi: '3.0.0',
+      info: {
+        title: 'demo',
+        version: '1',
+      },
+      channels: {
+        A: {
+          messages: {
+            A: {
+              payload: {
+                type: 'object',
+              },
+            },
+          },
+        },
+      },
+      operations: {
+        A: {
+          action: 'send',
+          channel: {
+            $ref: '#/channels/A',
+          },
+          messages: [
+            {
+              $ref: '#/channels/A/messages/A',
+            },
+          ],
+        },
+      },
+    });
+  });
+
+  test('should rewrite nested external server refs inside v3 channels to local bundled pointers (bundler#237)', async () => {
+    const document = await bundle('./tests/v3-external-refs/servers-main.yaml');
+
+    expect(document.json()).toEqual({
+      asyncapi: '3.1.0',
+      info: {
+        title: 'AsyncAPI Bundle Common Document Reproduction',
+        version: '1.0.0',
+      },
+      servers: {
+        nats: {
+          host: 'localhost:4222',
+          protocol: 'nats',
+        },
+      },
+      channels: {
+        events: {
+          address: 'example.events',
+          servers: [
+            {
+              $ref: '#/servers/nats',
+            },
+          ],
+          messages: {
+            event: {
+              payload: {
+                type: 'object',
+              },
+            },
+          },
+        },
+      },
+    });
+  });
+
+  test('should hoist unreferenced v3 channels, reply channels, and servers referenced from external operations', async () => {
+    const document = await bundle('./tests/v3-external-refs/hoist-main.yaml');
+
+    expect(document.json()).toEqual({
+      asyncapi: '3.0.0',
+      info: {
+        title: 'hoist demo',
+        version: '1',
+      },
+      servers: {
+        nats: {
+          host: 'localhost:4222',
+          protocol: 'nats',
+        },
+      },
+      channels: {
+        ordersChannel: {
+          address: 'orders.created',
+          servers: [
+            {
+              $ref: '#/servers/nats',
+            },
+          ],
+          messages: {
+            orderCreated: {
+              payload: {
+                type: 'object',
+                properties: {
+                  id: {
+                    type: 'string',
+                  },
+                },
+              },
+            },
+          },
+        },
+        replyChannel: {
+          address: 'orders.ack',
+          messages: {
+            orderAck: {
+              payload: {
+                type: 'string',
+              },
+            },
+          },
+        },
+      },
+      operations: {
+        sendOrder: {
+          action: 'send',
+          channel: {
+            $ref: '#/channels/ordersChannel',
+          },
+          messages: [
+            {
+              $ref: '#/channels/ordersChannel/messages/orderCreated',
+            },
+          ],
+          reply: {
+            channel: {
+              $ref: '#/channels/replyChannel',
+            },
+            messages: [
+              {
+                $ref: '#/channels/replyChannel/messages/orderAck',
+              },
+            ],
+          },
+        },
+      },
+    });
+  });
+
+  test('should escape JSON pointer tokens when rewriting v3 refs to renamed channels', async () => {
+    const document = await bundle('./tests/v3-external-refs/renamed-main.yaml');
+
+    expect(document.json()).toEqual({
+      asyncapi: '3.0.0',
+      info: {
+        title: 'renamed and escaped channel demo',
+        version: '1',
+      },
+      channels: {
+        'orders/created': {
+          messages: {
+            A: {
+              payload: {
+                type: 'object',
+              },
+            },
+          },
+        },
+      },
+      operations: {
+        sendOrder: {
+          action: 'send',
+          channel: {
+            $ref: '#/channels/orders~1created',
+          },
+          messages: [
+            {
+              $ref: '#/channels/orders~1created/messages/A',
+            },
+          ],
+        },
+      },
+    });
+  });
+
+  test('should avoid key collisions when hoisting unreferenced v3 channels', async () => {
+    const document = await bundle(
+      './tests/v3-external-refs/hoist-collision-main.yaml'
+    );
+    const json = document.json() as any;
+
+    expect(json.channels.ordersChannel.address).toBe('existing.orders');
+    expect(json.channels.ordersChannel_1.address).toBe('orders.created');
+    expect(json.operations.sendOrder.channel.$ref).toBe(
+      '#/channels/ordersChannel_1'
+    );
+    expect(json.operations.sendOrder.messages[0].$ref).toBe(
+      '#/channels/ordersChannel_1/messages/orderCreated'
+    );
+  });
 });
 
 describe('[unit testing]', () => {
