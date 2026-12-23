@@ -118,7 +118,7 @@ export default class NewFile extends Command {
     let fileName = flags['file-name'];
     let selectedTemplate = flags['example'];
     let openStudio = flags.studio;
-    let examples = [];
+    let examples: IExample[] = [];
 
     const questions = [];
 
@@ -132,11 +132,7 @@ export default class NewFile extends Command {
     }
 
     try {
-      const exampleFiles = await readFile(
-        resolve(__dirname, '../../assets/examples/examples.json'),
-        { encoding: 'utf8' },
-      );
-      examples = JSON.parse(exampleFiles);
+      examples = loadExampleFile();
     } catch {
       // no examples found
     }
