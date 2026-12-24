@@ -198,20 +198,17 @@ describe('ConfigService', () => {
       expect(result!.headers).to.deep.equal({ 'X-Custom': 'value' });
     });
 
-    it('should match wildcard * against URL prefix (anchored at start)', async () => {
+    it('should match single wildcard * within a single path segment only', async () => {
       const config = {
         auth: [{ pattern: 'https://github.com/org/*', token: 'tok' }],
       };
       readFileStub.resolves(JSON.stringify(config));
 
-      // * becomes [^/]* in regex, but regex.test() only checks if pattern matches from start
-      // so it will match any URL starting with the prefix
       const result1 = await ConfigService.getAuthForUrl('https://github.com/org/repo');
       expect(result1).to.not.equal(null);
 
-      // Also matches because test() finds a match from position 0
       const result2 = await ConfigService.getAuthForUrl('https://github.com/org/repo/file.yaml');
-      expect(result2).to.not.equal(null);
+      expect(result2).to.equal(null);
     });
 
     it('should NOT match when URL does not start with pattern', async () => {
@@ -224,6 +221,22 @@ describe('ConfigService', () => {
       expect(result).to.equal(null);
     });
 
+    it('should NOT match lookalike hosts or longer prefixes due to end anchor', async () => {
+      const config = {
+        auth: [
+          { pattern: 'https://example.com', token: 'tok1' },
+          { pattern: 'https://github.com/org/repo', token: 'tok2' },
+          { pattern: 'https://example.com/a/b.yaml', token: 'tok3' },
+        ],
+      };
+      readFileStub.resolves(JSON.stringify(config));
+
+      expect(await ConfigService.getAuthForUrl('https://example.com')).to.not.equal(null);
+      expect(await ConfigService.getAuthForUrl('https://example.com.attacker.com/steal.yaml')).to.equal(null);
+      expect(await ConfigService.getAuthForUrl('https://github.com/org/repo-private/spec.yaml')).to.equal(null);
+      expect(await ConfigService.getAuthForUrl('https://example.com/a/b.yaml.evil')).to.equal(null);
+    });
+
     it('should match ** for multiple path segments', async () => {
       const config = {
         auth: [{ pattern: 'https://github.com/**', token: 'tok' }],
@@ -232,6 +245,23 @@ describe('ConfigService', () => {
 
       const result = await ConfigService.getAuthForUrl('https://github.com/org/repo/deep/nested/file.yaml');
       expect(result).to.not.equal(null);
+    });
+
+    it('should match ** followed by additional path segments or filename', async () => {
+      const config = {
+        auth: [{ pattern: 'https://api.github.com/repos/myorg/**/asyncapi.yaml', token: 'tok' }],
+      };
+      readFileStub.resolves(JSON.stringify(config));
+
+      expect(
+        await ConfigService.getAuthForUrl('https://api.github.com/repos/myorg/repo/contents/asyncapi.yaml')
+      ).to.not.equal(null);
+      expect(
+        await ConfigService.getAuthForUrl('https://api.github.com/repos/myorg/a/b/asyncapi.yaml')
+      ).to.not.equal(null);
+      expect(
+        await ConfigService.getAuthForUrl('https://api.github.com/repos/myorg/a/b/other.yaml')
+      ).to.equal(null);
     });
   });
 });

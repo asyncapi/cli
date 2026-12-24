@@ -100,16 +100,16 @@ export class ConfigService {
   }
 
   /**
-   * Convert wildcard pattern (*, **) to RegExp matching start of string
+   * Convert wildcard pattern (*, **) to an anchored RegExp matching the full string
    * @param pattern - wildcard pattern
    */
   private static wildcardToRegex(pattern: string): RegExp {
     const escaped = pattern.replace(/[-/\\^$+?.()|[\]{}]/g, '\\$&');
 
-    const regexStr = escaped
-      .replace(/\*\*/g, '.*')
-      .replace(/\*/g, '[^/]*');
-     
-    return new RegExp(`^${regexStr}`);
+    const regexStr = escaped.replace(/\*\*|\*/g, (match) =>
+      match === '**' ? '.*' : '[^/]*'
+    );
+
+    return new RegExp(`^${regexStr}$`);
   }
 }
