@@ -211,7 +211,7 @@ describe('optimize', () => {
   describe('new-file output path parsing', () => {
     const dottedDir = './test/fixtures/dummyspec/my.specs';
     const dottedDirFile = `${dottedDir}/unoptimizedSpec`;
-    const dottedDirOptimized = `${dottedDir}/unoptimizedSpec_optimized.yaml`;
+    const dottedDirOptimized = path.join(dottedDir, 'unoptimizedSpec_optimized');
 
     before(() => {
       fs.ensureDirSync(dottedDir);
@@ -226,8 +226,8 @@ describe('optimize', () => {
       .stderr()
       .stdout()
       .command(['optimize', dottedDirFile, '--no-tty', '-o', 'new-file'])
-      .it('keeps a dotted parent directory and adds an extension for extensionless input.', (ctx, done) => {
-        expect(ctx.stdout).to.contain('my.specs/unoptimizedSpec_optimized.yaml');
+      .it('keeps a dotted parent directory and the extensionless name.', (ctx, done) => {
+        expect(ctx.stdout).to.contain(path.join('my.specs', 'unoptimizedSpec_optimized'));
         expect(ctx.stderr).to.equal('');
         expect(fs.readFileSync(dottedDirOptimized, 'utf8')).to.contain('asyncapi: 2.0.0');
         fs.unlinkSync(dottedDirOptimized);
