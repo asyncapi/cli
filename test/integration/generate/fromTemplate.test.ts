@@ -1,8 +1,13 @@
 import * as fs from 'fs';
+import { createRequire } from 'module';
 import * as path from 'path';
 import { test } from '@oclif/test';
 import { rimrafSync } from 'rimraf';
 import { expect } from '@oclif/test';
+import sinon from 'sinon';
+
+const generatorRequire = createRequire(require.resolve('@asyncapi/generator'));
+const Arborist = generatorRequire('@npmcli/arborist');
 
 const nonInteractive = '--no-interactive';
 
@@ -218,13 +223,38 @@ describe('template', () => {
   });
 
   describe('should install template', () => {
+    const templatePath = './test/fixtures/minimaltemplate';
+    const templateDir = path.resolve(templatePath);
+    const templatePkg = JSON.parse(
+      fs.readFileSync(path.join(templateDir, 'package.json'), 'utf8')
+    );
+    let reifyStub: sinon.SinonStub;
+
+    beforeEach(() => {
+      // Stub Arborist so --install is verified without running a real npm install.
+      reifyStub = sinon.stub(Arborist.prototype, 'reify').callsFake(async function (
+        this: Record<symbol, unknown>
+      ) {
+        this[Symbol.for('resolvedAdd')] = [{ name: templatePkg.name }];
+        return {
+          children: new Map([
+            [templatePkg.name, { version: templatePkg.version, path: templateDir }],
+          ]),
+        };
+      });
+    });
+
+    afterEach(() => {
+      reifyStub?.restore();
+    });
+
     test
       .stderr()
       .stdout()
       .command([
         'generate:fromTemplate',
         './test/fixtures/specification.yml',
-        './test/fixtures/minimaltemplate',
+        templatePath,
         '--install',
         '--debug',
         nonInteractive,
@@ -232,6 +262,13 @@ describe('template', () => {
         '--output=./test/docs/7'
       ])
       .it('should install template', (ctx, done) => {
+        expect(
+          reifyStub.calledOnceWithExactly({
+            add: [templatePath],
+            saveType: 'prod',
+            save: false,
+          })
+        ).to.equal(true);
         expect(ctx.stdout).to.contain('Template installation started because you passed --install flag.');
         expect(ctx.stderr).not.to.contain('Generator Error');
         expect(fs.existsSync('./test/docs/7/asyncapi.md')).to.equal(true);
