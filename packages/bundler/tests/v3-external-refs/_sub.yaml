@@ -1,0 +1,17 @@
+components:
+  operations:
+    A:
+      action: send
+      channel:
+        $ref: '#/components/channels/A'
+      messages:
+        - $ref: '#/components/channels/A/messages/A'
+  channels:
+    A:
+      messages:
+        A:
+          $ref: '#/components/messages/A'
+  messages:
+    A:
+      payload:
+        type: object

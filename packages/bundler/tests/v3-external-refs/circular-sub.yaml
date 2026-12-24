@@ -1,0 +1,27 @@
+asyncapi: '3.0.0'
+info:
+  title: circular sub
+  version: '1'
+components:
+  schemas:
+    Node:
+      type: object
+      properties:
+        value:
+          type: string
+        next:
+          $ref: '#/components/schemas/Node'
+  channels:
+    nodes:
+      address: nodes.stream
+      messages:
+        node:
+          payload:
+            $ref: '#/components/schemas/Node'
+  operations:
+    sendNode:
+      action: send
+      channel:
+        $ref: '#/components/channels/nodes'
+      messages:
+        - $ref: '#/components/channels/nodes/messages/node'

@@ -1,0 +1,14 @@
+asyncapi: 3.0.0
+info:
+  title: hoist collision demo
+  version: '1'
+channels:
+  ordersChannel:
+    address: existing.orders
+    messages:
+      existingMsg:
+        payload:
+          type: boolean
+operations:
+  sendOrder:
+    $ref: './hoist-sub.yaml#/components/operations/sendOrder'

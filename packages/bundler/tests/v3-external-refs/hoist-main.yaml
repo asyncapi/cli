@@ -1,0 +1,7 @@
+asyncapi: 3.0.0
+info:
+  title: hoist demo
+  version: '1'
+operations:
+  sendOrder:
+    $ref: './hoist-sub.yaml#/components/operations/sendOrder'

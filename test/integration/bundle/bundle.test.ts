@@ -1,4 +1,5 @@
 import { expect, test } from '@oclif/test';
+import { Parser } from '@asyncapi/parser';
 import fs from 'fs';
 import path from 'path';
 import { fileCleanup } from '../../helpers/index';
@@ -94,6 +95,27 @@ describe('bundle, with spec v3', () => {
       expect(ctx.stdout).to.contain('Check out your shiny new bundled files at test/integration/bundle/final.yaml\n');
       fileCleanup('./test/integration/bundle/final.yaml');
       done();
+    });
+
+  test
+    .stdout()
+    .command([
+      'bundle', './packages/bundler/tests/v3-external-refs/main.yaml',
+      '--output=test/integration/bundle/final-v3-external-refs.yaml',
+    ])
+    .it('should produce a parser-valid v3 bundle when operations and channels come from external files', async (ctx) => {
+      const outputFile = './test/integration/bundle/final-v3-external-refs.yaml';
+      try {
+        expect(ctx.stdout).to.contain(`Check out your shiny new bundled files at ${outputFile.slice(2)}\n`);
+        const bundledYaml = fs.readFileSync(path.resolve(outputFile), { encoding: 'utf-8' });
+        const parser = new Parser();
+        const { document, diagnostics } = await parser.parse(bundledYaml);
+        const errors = diagnostics.filter((d) => d.severity === 0);
+        expect(document).to.not.equal(undefined);
+        expect(errors).to.have.lengthOf(0);
+      } finally {
+        fileCleanup(outputFile);
+      }
     });
 });
 
