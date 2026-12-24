@@ -34,7 +34,7 @@ describe('optimize', () => {
     test
       .stderr()
       .stdout()
-      .command(['optimize', optimizedFilePath])
+      .command(['optimize', optimizedFilePath, '--no-tty'])
       .it('applies move-all when a file path is passed', (ctx, done) => {
         expect(ctx.stdout).to.contain('📄 Here is your optimized AsyncAPI document:');
         expect(ctx.stderr).to.equal('');
@@ -54,7 +54,7 @@ describe('optimize', () => {
     test
       .stderr()
       .stdout()
-      .command(['optimize', 'http://localhost:8080/dummySpecWithoutSecurity.yml'])
+      .command(['optimize', 'http://localhost:8080/dummySpecWithoutSecurity.yml', '--no-tty'])
       .it('applies move-all when a URL is passed', (ctx, done) => {
         expect(ctx.stdout).to.contain('📄 Here is your optimized AsyncAPI document:');
         expect(ctx.stderr).to.equal('');
@@ -84,7 +84,7 @@ describe('optimize', () => {
     test
       .stderr()
       .stdout()
-      .command(['optimize'])
+      .command(['optimize', '--no-tty'])
       .it('converts from current context', (ctx, done) => {
         expect(ctx.stdout).to.contain('📄 Here is your optimized AsyncAPI document:');
         expect(ctx.stderr).to.equal('');
