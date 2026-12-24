@@ -80,9 +80,21 @@ describe('GenerateController', () => {
         });
     });
 
-    it('should strip zip headers and return JSON 500 if archiving fails before headers flush', async () => {
+    it('should strip zip headers and handle zip abort error events safely when archiving fails before headers flush', async () => {
       const controller = new GenerateController();
       sinon.stub((controller as any).generatorService, 'generate').resolves({ success: true });
+      const origCreateZip = (controller as any).archiverService.createZip.bind((controller as any).archiverService);
+      let createdZip: any;
+      sinon.stub((controller as any).archiverService, 'createZip').callsFake((...args: any[]) => {
+        createdZip = origCreateZip(...args);
+        const origAbort = createdZip.abort.bind(createdZip);
+        createdZip.abort = () => {
+          const result = origAbort();
+          createdZip.emit('error', new Error('abort stream error'));
+          return result;
+        };
+        return createdZip;
+      });
       sinon.stub((controller as any).archiverService, 'appendDirectory').throws(new Error('zip pack failure'));
 
       const app = new App([controller], 0);

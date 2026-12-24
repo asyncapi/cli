@@ -84,6 +84,9 @@ export class GenerateController implements Controller {
       return await this.archiverService.finalize(zip);
     } catch (err: unknown) {
       if (zip && !res.headersSent) {
+        if (zip.listenerCount('error') === 0) {
+          zip.on('error', () => undefined);
+        }
         zip.unpipe(res);
         zip.abort();
         res.removeHeader('Content-Disposition');

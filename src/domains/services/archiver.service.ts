@@ -14,6 +14,8 @@ import { createTempDirectory, removeTempDirectory } from '@utils/temp-dir';
 export class ArchiverService {
   public createZip(res?: Response) {
     const zip = archiver('zip', { zlib: { level: 9 } });
+    // Prevent an async 'error' event before finalize() or during abort() from crashing the process.
+    zip.on('error', () => undefined);
     if (res) {
       zip.pipe(res);
       res.attachment('asyncapi.zip');
@@ -56,7 +58,12 @@ export class ArchiverService {
 
       archive.on('end', onEnd);
       archive.on('error', onError);
-      archive.finalize();
+      try {
+        archive.finalize();
+      } catch (err) {
+        cleanup();
+        reject(err);
+      }
     });
   }
 
