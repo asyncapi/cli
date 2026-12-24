@@ -1,3 +1,6 @@
+// Note: `dereferenceInternal` and `getJsonSchemaRefParserDefaultOptions` are
+// internal exports of @apidevtools/json-schema-ref-parser (verified on 15.x)
+// used to separate resolve() from dereferencing for v3 reference analysis.
 import $RefParser, {
   dereferenceInternal,
   getJsonSchemaRefParserDefaultOptions,

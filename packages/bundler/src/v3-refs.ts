@@ -444,7 +444,7 @@ function dereferenceSubtree(
   excludedSlots: ExcludedSlotRef[],
   rootDocKey: string,
   options: BundlerOptions,
-  activeRefStack: Set<string>
+  activeRefPaths: Map<string, string>
 ): unknown {
   const sourceKey = `${currentDocKey}${segmentsToPointer(currentSourceSegments)}`;
   recordMapping(targetToBundledPaths, sourceKey, segmentsToPointer(bundledSegments));
@@ -465,14 +465,18 @@ function dereferenceSubtree(
 
   if (isRefObject(node)) {
     const target = resolveCanonicalRef(currentDocKey, node.$ref, docMap);
-    if (!target || activeRefStack.has(target.key)) {
+    if (!target) {
       return structuredClone(node);
+    }
+    const activePointer = activeRefPaths.get(target.key);
+    if (activePointer) {
+      return { ...structuredClone(node), $ref: activePointer };
     }
     const lookup = getBySegments(docMap[target.docKey], target.segments);
     if (!lookup.found) {
       return structuredClone(node);
     }
-    activeRefStack.add(target.key);
+    activeRefPaths.set(target.key, segmentsToPointer(bundledSegments));
     const resolved = dereferenceSubtree(
       lookup.value,
       target.docKey,
@@ -483,9 +487,9 @@ function dereferenceSubtree(
       excludedSlots,
       rootDocKey,
       options,
-      activeRefStack
+      activeRefPaths
     );
-    activeRefStack.delete(target.key);
+    activeRefPaths.delete(target.key);
     if (options.xOrigin === true && isPlainObject(resolved)) {
       resolved['x-origin'] = node.$ref;
     }
@@ -504,7 +508,7 @@ function dereferenceSubtree(
         excludedSlots,
         rootDocKey,
         options,
-        activeRefStack
+        activeRefPaths
       )
     );
   }
@@ -522,7 +526,7 @@ function dereferenceSubtree(
         excludedSlots,
         rootDocKey,
         options,
-        activeRefStack
+        activeRefPaths
       );
     }
     return out;
@@ -668,6 +672,7 @@ export function rewriteAndHoistV3Refs(
     const hoistedKey = pickUniqueKey(container, preferredKey);
     const hoistedSegments = [...containerSegments, hoistedKey];
 
+    const hoistedPointer = segmentsToPointer(hoistedSegments);
     const hoistedValue = dereferenceSubtree(
       targetLookup.value,
       slot.canonicalTarget.docKey,
@@ -678,14 +683,17 @@ export function rewriteAndHoistV3Refs(
       queue,
       analysis.rootDocKey,
       options,
-      new Set([slot.canonicalTarget.key])
+      new Map([[slot.canonicalTarget.key, hoistedPointer]])
     );
+    if (options.xOrigin === true && isPlainObject(hoistedValue)) {
+      hoistedValue['x-origin'] = slot.rawRef;
+    }
 
     container[hoistedKey] = hoistedValue;
     setRefAtSegments(
       dereferencedDoc as unknown as Record<string, unknown>,
       slot.bundledSlotSegments,
-      segmentsToPointer(hoistedSegments)
+      hoistedPointer
     );
   }
 }

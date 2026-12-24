@@ -568,6 +568,30 @@ describe('[integration testing] bundler should ', () => {
       '#/channels/ordersChannel_1/messages/orderCreated'
     );
   });
+
+  test('should rewrite circular schema refs inside hoisted v3 channels to local bundled pointers', async () => {
+    const document = await bundle(
+      './tests/v3-external-refs/circular-main.yaml'
+    );
+    const json = document.json() as any;
+
+    expect(json.operations.sendNode.channel.$ref).toBe('#/channels/nodes');
+    expect(json.channels.nodes.messages.node.payload.properties.next.$ref).toBe(
+      '#/channels/nodes/messages/node/payload'
+    );
+  });
+
+  test('should set x-origin on hoisted v3 root objects when xOrigin is enabled', async () => {
+    const document = await bundle('./tests/v3-external-refs/hoist-main.yaml', {
+      xOrigin: true,
+    });
+    const json = document.json() as any;
+
+    expect(json.channels.ordersChannel['x-origin']).toBe(
+      '#/components/channels/ordersChannel'
+    );
+    expect(json.servers.nats['x-origin']).toBe('./common.yaml#/servers/nats');
+  });
 });
 
 describe('[unit testing]', () => {
