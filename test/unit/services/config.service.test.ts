@@ -254,11 +254,17 @@ describe('ConfigService', () => {
       readFileStub.resolves(JSON.stringify(config));
 
       expect(
+        await ConfigService.getAuthForUrl('https://api.github.com/repos/myorg/asyncapi.yaml')
+      ).to.not.equal(null);
+      expect(
         await ConfigService.getAuthForUrl('https://api.github.com/repos/myorg/repo/contents/asyncapi.yaml')
       ).to.not.equal(null);
       expect(
         await ConfigService.getAuthForUrl('https://api.github.com/repos/myorg/a/b/asyncapi.yaml')
       ).to.not.equal(null);
+      expect(
+        await ConfigService.getAuthForUrl('https://api.github.com/repos/myorg-other/asyncapi.yaml')
+      ).to.equal(null);
       expect(
         await ConfigService.getAuthForUrl('https://api.github.com/repos/myorg/a/b/other.yaml')
       ).to.equal(null);

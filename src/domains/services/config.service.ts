@@ -106,9 +106,12 @@ export class ConfigService {
   private static wildcardToRegex(pattern: string): RegExp {
     const escaped = pattern.replace(/[-/\\^$+?.()|[\]{}]/g, '\\$&');
 
-    const regexStr = escaped.replace(/\*\*|\*/g, (match) =>
-      match === '**' ? '.*' : '[^/]*'
-    );
+    const regexStr = escaped.replace(/\\\/\*\*\\\/|\*\*|\*/g, (match) => {
+      if (match === '\\/**\\/') {
+        return '\\/(?:.*\\/)?';
+      }
+      return match === '**' ? '.*' : '[^/]*';
+    });
 
     return new RegExp(`^${regexStr}$`);
   }
