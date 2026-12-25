@@ -224,6 +224,83 @@ describe('ConfigService', () => {
       expect(result).to.equal(null);
     });
 
+    it('should resolve token from environment when tokenSource is environment', async () => {
+      process.env.ASYNCAPI_TEST_TOKEN = 'env-secret';
+      try {
+        const config = {
+          auth: [
+            { pattern: 'https://github.com/**', token: 'ASYNCAPI_TEST_TOKEN', tokenSource: 'environment' },
+          ],
+        };
+        readFileStub.resolves(JSON.stringify(config));
+
+        const result = await ConfigService.getAuthForUrl('https://github.com/org/repo/file.yaml');
+        expect(result).to.not.equal(null);
+        expect(result!.token).to.equal('env-secret');
+      } finally {
+        delete process.env.ASYNCAPI_TEST_TOKEN;
+      }
+    });
+
+    it('should resolve $VAR and ${VAR} token references', async () => {
+      process.env.ASYNCAPI_TEST_TOKEN = 'env-secret';
+      try {
+        for (const token of ['$ASYNCAPI_TEST_TOKEN', '${ASYNCAPI_TEST_TOKEN}']) {
+          const config = {
+            auth: [{ pattern: 'https://github.com/**', token }],
+          };
+          readFileStub.resolves(JSON.stringify(config));
+
+          const result = await ConfigService.getAuthForUrl('https://github.com/org/repo/file.yaml');
+          expect(result!.token).to.equal('env-secret');
+        }
+      } finally {
+        delete process.env.ASYNCAPI_TEST_TOKEN;
+      }
+    });
+
+    it('should skip entry and warn when referenced env var is not set', async () => {
+      delete process.env.ASYNCAPI_MISSING_TOKEN;
+      const config = {
+        auth: [
+          { pattern: 'https://github.com/**', token: 'ASYNCAPI_MISSING_TOKEN', tokenSource: 'environment' },
+          { pattern: 'https://github.com/**', token: 'fallback-token' },
+        ],
+      };
+      readFileStub.resolves(JSON.stringify(config));
+
+      const result = await ConfigService.getAuthForUrl('https://github.com/org/repo/file.yaml');
+      expect(result!.token).to.equal('fallback-token');
+      expect(warnStub.called).to.equal(true);
+    });
+
+    it('should return literal token untouched', async () => {
+      const config = {
+        auth: [
+          { pattern: 'https://github.com/**', token: 'literal-token', tokenSource: 'literal' },
+        ],
+      };
+      readFileStub.resolves(JSON.stringify(config));
+
+      const result = await ConfigService.getAuthForUrl('https://github.com/org/repo/file.yaml');
+      expect(result!.token).to.equal('literal-token');
+    });
+
+    it('should return a literal token verbatim even when it looks like $VAR', async () => {
+      delete process.env.NOT_AN_ENV_VAR;
+      const config = {
+        auth: [
+          { pattern: 'https://github.com/**', token: '$NOT_AN_ENV_VAR', tokenSource: 'literal' },
+        ],
+      };
+      readFileStub.resolves(JSON.stringify(config));
+
+      const result = await ConfigService.getAuthForUrl('https://github.com/org/repo/file.yaml');
+      expect(result).to.not.equal(null);
+      expect(result!.token).to.equal('$NOT_AN_ENV_VAR');
+      expect(warnStub.called).to.equal(false);
+    });
+
     it('should match ** for multiple path segments', async () => {
       const config = {
         auth: [{ pattern: 'https://github.com/**', token: 'tok' }],

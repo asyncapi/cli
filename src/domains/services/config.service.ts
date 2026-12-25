@@ -10,6 +10,7 @@ const CONFIG_FILE = path.join(CONFIG_DIR, 'config.json');
 export interface AuthEntry {
   pattern: string;
   token: string;
+  tokenSource?: 'environment' | 'literal';
   authType?: string;
   headers?: Record<string, string>;
 }
@@ -85,8 +86,12 @@ export class ConfigService {
       try {
         const regex = this.wildcardToRegex(entry.pattern);
         if (regex.test(url)) {
+          const token = this.resolveToken(entry);
+          if (token === null) {
+            continue;
+          }
           return {
-            token: entry.token,
+            token,
             authType: entry.authType || 'Bearer',
             headers: entry.headers || {}
           };
@@ -97,6 +102,42 @@ export class ConfigService {
     }
 
     return null;
+  }
+
+  /**
+   * Resolve an auth entry token. Entries stored with
+   * `tokenSource: 'environment'` keep only the environment variable name in
+   * `token`; hand-written entries may also use a `$VAR` / `${VAR}` reference.
+   * Entries explicitly marked `tokenSource: 'literal'` are always returned
+   * verbatim, even when the token itself looks like `$VAR`. Returns null
+   * (after warning) when the variable is not set, so the entry is skipped
+   * instead of sending the variable name as the token.
+   */
+  private static resolveToken(entry: AuthEntry): string | null {
+    if (entry.tokenSource === 'literal') {
+      return entry.token;
+    }
+
+    let envVarName: string | null = null;
+    if (entry.tokenSource === 'environment') {
+      envVarName = entry.token;
+    } else {
+      const match = entry.token.match(/^\$(?:\{([A-Za-z_][A-Za-z0-9_]*)\}|([A-Za-z_][A-Za-z0-9_]*))$/);
+      if (match) {
+        envVarName = match[1] || match[2];
+      }
+    }
+
+    if (envVarName === null) {
+      return entry.token;
+    }
+
+    const value = process.env[envVarName];
+    if (!value) {
+      console.warn(`⚠️ Environment variable "${envVarName}" referenced by auth config for "${entry.pattern}" is not set, skipping this auth entry`);
+      return null;
+    }
+    return value;
   }
 
   /**
