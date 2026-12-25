@@ -288,15 +288,42 @@ export default class Optimize extends Command {
     this.collectMetricsData(report);
 
     const specPath = specFile.getFilePath();
-    let newPath: string;
+    const newPath = this.getOptimizedFilePath(specPath, fileFormat);
+    const { output, document } = await this.writeOutput(
+      newPath,
+      specPath,
+      fileFormat,
+      optimizedDocument,
+    );
 
-    if (specPath) {
-      const pos = specPath.lastIndexOf('.');
-      newPath = `${specPath.substring(0, pos)}_optimized.${specPath.substring(pos + 1)}`;
-    } else {
-      newPath = `optimized-asyncapi.${fileFormat}`;
+    return {
+      optimized: applied.length > 0,
+      applied,
+      ignored: disableOptimizations,
+      report: reportForOutput,
+      document,
+      output,
+      warnings: [],
+    };
+  }
+
+  private getOptimizedFilePath(
+    specPath: string | undefined,
+    fileFormat: 'json' | 'yaml',
+  ): string {
+    if (!specPath) {
+      return `optimized-asyncapi.${fileFormat}`;
     }
+    const { root, dir, name, ext } = path.parse(specPath);
+    return path.format({ root, dir, name: `${name}_optimized`, ext });
+  }
 
+  private async writeOutput(
+    newPath: string,
+    specPath: string | undefined,
+    fileFormat: 'json' | 'yaml',
+    optimizedDocument: string,
+  ): Promise<Pick<OptimizeData, 'output' | 'document'>> {
     let output: OptimizeData['output'] = null;
     let document: OptimizeData['document'] = null;
     switch (this.outputMethod) {
@@ -334,16 +361,7 @@ export default class Optimize extends Command {
       break;
     }
     }
-
-    return {
-      optimized: applied.length > 0,
-      applied,
-      ignored: disableOptimizations,
-      report: reportForOutput,
-      document,
-      output,
-      warnings: [],
-    };
+    return { output, document };
   }
 
   private getElements(report: Report[], type: string): ReportElement[] {
