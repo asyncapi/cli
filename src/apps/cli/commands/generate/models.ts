@@ -15,7 +15,7 @@ import {
   ValidationStatus,
 } from '@/domains/services/validation.service';
 import { Diagnostic, DiagnosticSeverity } from '@asyncapi/parser/cjs';
-import { applyProxyToPath } from '@utils/proxy';
+import { buildProxyUrl } from '@utils/proxy';
 import { ApplicationError } from '@errors/application-error';
 import { CLI_ERROR_CODES } from '@errors/error-codes';
 import { getErrorMessage } from '@utils/error-handler';
@@ -125,9 +125,9 @@ export default class Models extends Command {
   }
 
   private async loadInput(file: string, flags: Record<string, any>, json: boolean): Promise<Specification> {
-    const fileWithProxy = applyProxyToPath(file, flags.proxyHost, flags.proxyPort);
+    const proxyUrl = buildProxyUrl(flags.proxyHost, flags.proxyPort);
     try {
-      return (await load(fileWithProxy)) || (await load());
+      return (await load(file, { proxyUrl })) || (await load());
     } catch (error) {
       if (!json) {
         throw error;

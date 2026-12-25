@@ -3,7 +3,7 @@ import sinon from 'sinon';
 import fs from 'fs';
 import os from 'os';
 import path from 'path';
-import { Specification } from '../../../src/domains/models/SpecificationFile';
+import { load, Specification } from '../../../src/domains/models/SpecificationFile';
 import { ApplicationError } from '../../../src/errors/application-error';
 import { ErrorLoadingSpec } from '../../../src/errors/specification-file';
 import { logger } from '../../../src/utils/logger';
@@ -150,6 +150,52 @@ describe('Specification loading errors', () => {
       fetchStub.rejects(new TypeError('fetch failed'));
       const err = await captureError(() => Specification.fromURL(`${TARGET}+http://localhost:2`));
       expectUrlError(err, 'PROXY_ERROR', 42);
+    });
+
+    it('preserves "+" in URL paths and query strings when options are passed', async () => {
+      const plusPathUrl = 'http://localhost:1/spec+v2.yaml';
+      const plusQueryUrl = 'http://localhost:1/spec.yaml?token=a+b';
+      fetchStub.onFirstCall().resolves(new Response('asyncapi: 2.6.0', { status: 200 }));
+      fetchStub.onSecondCall().resolves(new Response('asyncapi: 2.6.0', { status: 200 }));
+
+      const spec1 = await Specification.fromURL(plusPathUrl, {});
+      expect(spec1.getFileURL()).to.equal(plusPathUrl);
+      expect(fetchStub.firstCall.args[0]).to.equal(plusPathUrl);
+
+      const spec2 = await Specification.fromURL(plusQueryUrl, { proxyUrl: undefined });
+      expect(spec2.getFileURL()).to.equal(plusQueryUrl);
+      expect(fetchStub.secondCall.args[0]).to.equal(plusQueryUrl);
+    });
+
+    it('keeps "+" in target URL when proxyUrl is passed explicitly', async () => {
+      const plusPathUrl = 'http://localhost:1/spec+v2.yaml';
+      fetchStub.rejects(new TypeError('fetch failed'));
+
+      const err = await captureError(() =>
+        Specification.fromURL(plusPathUrl, { proxyUrl: 'http://localhost:2' }),
+      );
+      expectUrlError(err, 'PROXY_ERROR', 42, plusPathUrl);
+      expect(err.details).to.deep.equal({ url: plusPathUrl, proxy: 'http://localhost:2' });
+    });
+
+    it('preserves "+" in URLs loaded through load()', async () => {
+      const plusQueryUrl = 'http://localhost:1/spec.yaml?token=a+b';
+      fetchStub.resolves(new Response('asyncapi: 2.6.0', { status: 200 }));
+
+      const spec = await load(plusQueryUrl);
+      expect(spec.getFileURL()).to.equal(plusQueryUrl);
+      expect(fetchStub.firstCall.args[0]).to.equal(plusQueryUrl);
+    });
+
+    it('passes proxyUrl through load() without corrupting URLs containing "+"', async () => {
+      const plusPathUrl = 'http://localhost:1/spec+v2.yaml';
+      fetchStub.rejects(new TypeError('fetch failed'));
+
+      const err = await captureError(() =>
+        load(plusPathUrl, { proxyUrl: 'http://localhost:2' }),
+      );
+      expectUrlError(err, 'PROXY_ERROR', 42, plusPathUrl);
+      expect(err.details).to.deep.equal({ url: plusPathUrl, proxy: 'http://localhost:2' });
     });
   });
 });

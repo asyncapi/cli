@@ -18,7 +18,7 @@ import {
   ValidationService,
   ValidationStatus,
 } from '@services/validation.service';
-import { applyProxyToPath } from '@utils/proxy';
+import { buildProxyUrl } from '@utils/proxy';
 import { Diagnostic, DiagnosticSeverity } from '@asyncapi/parser/cjs';
 import path from 'node:path';
 import { ApplicationError } from '@errors/application-error';
@@ -43,13 +43,9 @@ export default class Validate extends Command {
 
   async run(): Promise<unknown> {
     const { args, flags } = await this.parse(Validate); //NOSONAR
-    const filePath = applyProxyToPath(
-      args['spec-file'],
-      flags['proxyHost'],
-      flags['proxyPort']
-    );
+    const proxyUrl = buildProxyUrl(flags['proxyHost'], flags['proxyPort']);
 
-    this.specFile = await load(filePath);
+    this.specFile = await load(args['spec-file'], { proxyUrl });
     const watchMode = flags.watch;
     const watchRerun = isWatchRerun(this);
 

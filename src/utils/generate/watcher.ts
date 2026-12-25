@@ -216,6 +216,7 @@ export function watcherHandler(
   options: Record<string, any>,
   genOption: any,
   interactive: boolean,
+  proxyUrl?: string,
 ): (changedFiles: Record<string, any>) => Promise<void> {
   const structured = Boolean(thisArg.jsonEnabled?.());
   return async (changedFiles: Record<string, any>): Promise<void> => {
@@ -248,7 +249,7 @@ export function watcherHandler(
       }
     }
     try {
-      await thisArg.generate(asyncapi, template, output, options, genOption, interactive);
+      await thisArg.generate(asyncapi, template, output, options, genOption, interactive, proxyUrl);
       if (structured) {
         thisArg.emitStructuredOutput(thisArg.result(
           'Generation completed after a watched file changed.',

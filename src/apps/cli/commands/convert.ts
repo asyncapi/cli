@@ -16,7 +16,7 @@ import { proxyFlags } from '@cli/internal/flags/proxy.flags';
 import specs from '@asyncapi/specs';
 import { convertFlags } from '@cli/internal/flags/convert.flags';
 import { ConversionService } from '@services/convert.service';
-import { applyProxyToPath } from '@utils/proxy';
+import { buildProxyUrl } from '@utils/proxy';
 import { existsSync } from 'node:fs';
 import path from 'node:path';
 
@@ -41,16 +41,13 @@ export default class Convert extends Command {
 
   async run(): Promise<unknown> {
     const { args, flags } = await this.parse(Convert);
-    const filePath = applyProxyToPath(
-      args['spec-file'],
-      flags['proxyHost'],
-      flags['proxyPort']
-    );
+    const filePath = args['spec-file'];
+    const proxyUrl = buildProxyUrl(flags['proxyHost'], flags['proxyPort']);
     const targetVersion = flags[TARGET_VERSION_FLAG];
 
     try {
       // LOAD FILE
-      this.specFile = await load(filePath);
+      this.specFile = await load(filePath, { proxyUrl });
       this.metricsMetadata.to_version = targetVersion;
       const conversionOptions = {
         format: flags.format as 'asyncapi' | 'openapi',
