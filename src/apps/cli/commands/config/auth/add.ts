@@ -7,6 +7,35 @@ import { CLI_ERROR_CODES } from '@errors/error-codes';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 
+// Header names that must never be assigned onto a plain object: assigning
+// `__proto__` mutates the prototype instead of creating an own property, and
+// `constructor` / `prototype` shadow inherited members.
+const FORBIDDEN_HEADER_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
+
+/**
+ * Parse `--header key=value` entries into an object. Split on the first '='
+ * only, so values containing '=' (cookies, Base64 padding, ...) are preserved
+ * intact. Entries with an empty key, an empty value, or a forbidden
+ * prototype key are rejected with a warning instead of being persisted.
+ */
+function parseHeaders(
+  headerEntries: string[] | undefined,
+  warn: (message: string) => void,
+): Record<string, string> {
+  const headers: Record<string, string> = {};
+  for (const headerEntry of headerEntries ?? []) {
+    const separatorIndex = headerEntry.indexOf('=');
+    const key = separatorIndex === -1 ? '' : headerEntry.slice(0, separatorIndex).trim();
+    const value = separatorIndex === -1 ? '' : headerEntry.slice(separatorIndex + 1).trim();
+    if (key && value && !FORBIDDEN_HEADER_KEYS.has(key.toLowerCase())) {
+      headers[key] = value;
+    } else {
+      warn(`⚠️ Ignored invalid header format: ${headerEntry}`);
+    }
+  }
+  return headers;
+}
+
 export default class AuthAdd extends Command {
   static readonly description =
     'Add an authentication config for resolving $ref files requiring HTTP Authorization.';
@@ -50,20 +79,7 @@ export default class AuthAdd extends Command {
     const isEnvVar = envVarMatch !== null;
     const tokenValue = isEnvVar ? (envVarMatch[1] || envVarMatch[2]) : args.token;
 
-    // Parse headers into an object. Split on the first '=' only, so values
-    // containing '=' (cookies, Base64 padding, ...) are preserved intact.
-    const headers: Record<string, string> = {};
-    if (flags.header) {
-      for (const headerEntry of flags.header) {
-        const separatorIndex = headerEntry.indexOf('=');
-        const key = separatorIndex === -1 ? '' : headerEntry.slice(0, separatorIndex).trim();
-        if (key) {
-          headers[key] = headerEntry.slice(separatorIndex + 1).trim();
-        } else {
-          this.warn(`⚠️ Ignored invalid header format: ${headerEntry}`);
-        }
-      }
-    }
+    const headers = parseHeaders(flags.header, (message) => this.warn(message));
 
     const entry: AuthEntry = {
       pattern: args.pattern,

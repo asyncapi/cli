@@ -108,10 +108,16 @@ export class ConfigService {
    * Resolve an auth entry token. Entries stored with
    * `tokenSource: 'environment'` keep only the environment variable name in
    * `token`; hand-written entries may also use a `$VAR` / `${VAR}` reference.
-   * Returns null (after warning) when the variable is not set, so the entry
-   * is skipped instead of sending the variable name as the token.
+   * Entries explicitly marked `tokenSource: 'literal'` are always returned
+   * verbatim, even when the token itself looks like `$VAR`. Returns null
+   * (after warning) when the variable is not set, so the entry is skipped
+   * instead of sending the variable name as the token.
    */
   private static resolveToken(entry: AuthEntry): string | null {
+    if (entry.tokenSource === 'literal') {
+      return entry.token;
+    }
+
     let envVarName: string | null = null;
     if (entry.tokenSource === 'environment') {
       envVarName = entry.token;

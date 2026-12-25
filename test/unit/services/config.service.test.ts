@@ -286,6 +286,21 @@ describe('ConfigService', () => {
       expect(result!.token).to.equal('literal-token');
     });
 
+    it('should return a literal token verbatim even when it looks like $VAR', async () => {
+      delete process.env.NOT_AN_ENV_VAR;
+      const config = {
+        auth: [
+          { pattern: 'https://github.com/**', token: '$NOT_AN_ENV_VAR', tokenSource: 'literal' },
+        ],
+      };
+      readFileStub.resolves(JSON.stringify(config));
+
+      const result = await ConfigService.getAuthForUrl('https://github.com/org/repo/file.yaml');
+      expect(result).to.not.equal(null);
+      expect(result!.token).to.equal('$NOT_AN_ENV_VAR');
+      expect(warnStub.called).to.equal(false);
+    });
+
     it('should match ** for multiple path segments', async () => {
       const config = {
         auth: [{ pattern: 'https://github.com/**', token: 'tok' }],
