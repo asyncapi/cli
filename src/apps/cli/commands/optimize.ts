@@ -9,7 +9,7 @@ import { existsSync, promises } from 'node:fs';
 import path from 'node:path';
 import { optimizeFlags } from '@cli/internal/flags/optimize.flags';
 import { proxyFlags } from '@cli/internal/flags/proxy.flags';
-import { applyProxyToPath } from '@utils/proxy';
+import { buildProxyUrl } from '@utils/proxy';
 import { ApplicationError } from '@errors/application-error';
 import { CLI_ERROR_CODES } from '@errors/error-codes';
 
@@ -102,12 +102,8 @@ export default class Optimize extends Command {
   async run() {
     const { args, flags } = await this.parse(Optimize); //NOSONAR
     const input = args['spec-file'];
-    const filePath = applyProxyToPath(
-      input,
-      flags['proxyHost'],
-      flags['proxyPort']
-    );
-    await this.loadSpecFile(filePath);
+    const proxyUrl = buildProxyUrl(flags['proxyHost'], flags['proxyPort']);
+    await this.loadSpecFile(input, proxyUrl);
     const specFile = this.requireSpecFile();
 
     this.isInteractive = !flags['no-tty'] && !this.jsonEnabled();
@@ -155,9 +151,9 @@ export default class Optimize extends Command {
     return specFile;
   }
 
-  private async loadSpecFile(filePath: string | undefined): Promise<void> {
+  private async loadSpecFile(filePath: string | undefined, proxyUrl?: string): Promise<void> {
     try {
-      this.specFile = await load(filePath);
+      this.specFile = await load(filePath, { proxyUrl });
     } catch (err: any) {
       if (err?.message?.includes('Failed to download')) {
         // Preserve the historical `Error:` prefix in human output.

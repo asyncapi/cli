@@ -25,6 +25,10 @@ const TYPE_CONTEXT_NAME = 'context-name';
 const TYPE_FILE_PATH = 'file-path';
 const TYPE_URL = 'url-path';
 
+export interface FromURLOptions {
+  proxyUrl?: string;
+}
+
 export class Specification {
   private readonly spec: string;
   private readonly filePath?: string;
@@ -95,14 +99,17 @@ export class Specification {
     return new Specification(spec, { filepath });
   }
 
-  static async fromURL(URLpath: string) {
+  static async fromURL(URLpath: string, options?: FromURLOptions) {
     let response: Response;
     const delimiter = '+';
     let targetUrl = URLpath;
     let proxyUrl = '';
 
-    // Check if URLpath contains a proxy URL
-    if (URLpath.includes(delimiter)) {
+    // Only parse the legacy `url+proxy` format when callers do not pass explicit options,
+    // so `+` characters in paths and query strings are preserved verbatim.
+    if (options !== undefined) {
+      proxyUrl = options.proxyUrl ?? '';
+    } else if (URLpath.includes(delimiter)) {
       [targetUrl, proxyUrl] = URLpath.split(delimiter);
     }
 
@@ -293,6 +300,7 @@ interface LoadType {
   file?: boolean;
   url?: boolean;
   context?: boolean;
+  proxyUrl?: string;
 }
 
 /* eslint-disable sonarjs/cognitive-complexity */
@@ -310,7 +318,7 @@ export async function load(
         return loadFromContext(filePathOrContextName);
       }
       if (loadType?.url) {
-        return Specification.fromURL(filePathOrContextName);
+        return Specification.fromURL(filePathOrContextName, { proxyUrl: loadType.proxyUrl });
       }
 
       const type = await nameType(filePathOrContextName);
@@ -319,7 +327,7 @@ export async function load(
       }
 
       if (type === TYPE_URL) {
-        return Specification.fromURL(filePathOrContextName);
+        return Specification.fromURL(filePathOrContextName, { proxyUrl: loadType?.proxyUrl });
       }
       await fileExists(filePathOrContextName);
 

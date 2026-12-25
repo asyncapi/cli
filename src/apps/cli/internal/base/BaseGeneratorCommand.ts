@@ -15,7 +15,7 @@ import { getMapBaseUrlToFolderResolver } from '@utils/generate/mapBaseUrl';
 import { promptForAsyncAPIPath, promptForOutputDir } from '@utils/generate/prompts';
 import { ParsedFlags } from '@models/generate/Flags';
 import { GeneratorService } from '@services/generator.service';
-import { applyProxyToPath } from '@utils/proxy';
+import { applyProxyToPath, buildProxyUrl } from '@utils/proxy';
 import { ApplicationError } from '@errors/application-error';
 import { CLI_ERROR_CODES, CliErrorCode } from '@errors/error-codes';
 import { getErrorMessage } from '@utils/error-handler';
@@ -89,10 +89,11 @@ export abstract class BaseGeneratorCommand extends Command {
     output: string,
     options: GeneratorOptions,
     genOption: any,
-    interactive: boolean
+    interactive: boolean,
+    proxyUrl?: string,
   ): Promise<void> {
     const structured = this.jsonEnabled();
-    const watcher = watcherHandler(this, asyncapi, template, output, options, genOption, interactive);
+    const watcher = watcherHandler(this, asyncapi, template, output, options, genOption, interactive, proxyUrl);
     const outputCommand = structured
       ? {
         log: () => undefined,
@@ -119,9 +120,10 @@ export abstract class BaseGeneratorCommand extends Command {
     output: string,
     options: GeneratorOptions,
     genOption: any,
-    interactive = true
+    interactive = true,
+    proxyUrl?: string,
   ): Promise<void> {
-    const specification = await this.loadSpecificationSafely(asyncapi);
+    const specification = await this.loadSpecificationSafely(asyncapi, proxyUrl);
     
     const result = await this.generatorService.generate(
       specification,
@@ -254,13 +256,14 @@ export abstract class BaseGeneratorCommand extends Command {
     }
 
     const options = await this.buildGeneratorOptions(flags, parsedFlags);
-    const asyncapi = this.applyProxyConfiguration(run.asyncapi, flags.proxyHost, flags.proxyPort);
+    const asyncapi = run.asyncapi;
+    const proxyUrl = buildProxyUrl(flags.proxyHost, flags.proxyPort);
     if (!json) {
-      this.specFile = await this.loadAsyncAPIInput(asyncapi);
+      this.specFile = await this.loadAsyncAPIInput(asyncapi, proxyUrl);
     }
 
     const genOption = this.buildGenOption(flags, parsedFlags);
-    const specification = await this.loadSpecificationSafely(asyncapi);
+    const specification = await this.loadSpecificationSafely(asyncapi, proxyUrl);
     this.specFile = specification;
 
     const result = await this.generatorService.generate(
@@ -285,7 +288,7 @@ export abstract class BaseGeneratorCommand extends Command {
 
     const watch = Boolean(flags['watch']);
     if (watch) {
-      await this.handleWatchMode(asyncapi, template, output, options, genOption, interactive);
+      await this.handleWatchMode(asyncapi, template, output, options, genOption, interactive, proxyUrl);
     }
 
     const source = describeSource(run.asyncapi, specification);
@@ -311,8 +314,8 @@ export abstract class BaseGeneratorCommand extends Command {
     return commandResult;
   }
 
-  protected async loadAsyncAPIInput(asyncapi: string) {
-    return (await load(asyncapi)) || (await load());
+  protected async loadAsyncAPIInput(asyncapi: string, proxyUrl?: string) {
+    return (await load(asyncapi, { proxyUrl })) || (await load());
   }
 
   protected handleCancellation(value: any): void {
@@ -321,9 +324,9 @@ export abstract class BaseGeneratorCommand extends Command {
     }
   }
 
-  protected async loadSpecificationSafely(asyncapi: string | undefined): Promise<Specification> {
+  protected async loadSpecificationSafely(asyncapi: string | undefined, proxyUrl?: string): Promise<Specification> {
     try {
-      return await load(asyncapi);
+      return await load(asyncapi, { proxyUrl });
     } catch (error) {
       const validationError = new ValidationError({
         type: 'invalid-file',
