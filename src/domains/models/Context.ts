@@ -211,6 +211,10 @@ export async function editContext(contextName: string, pathToFile: string) {
     throw new ContextFileEmptyError(CONTEXT_FILE_PATH);
   }
 
+  if (!Object.hasOwn(fileContent.store, String(contextName))) {
+    throw new ContextNotFoundError(contextName);
+  }
+
   fileContent.store[String(contextName)] = String(pathToFile);
   await saveContextFile(fileContent);
 }
