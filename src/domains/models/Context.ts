@@ -211,7 +211,7 @@ export async function editContext(contextName: string, pathToFile: string) {
     throw new ContextFileEmptyError(CONTEXT_FILE_PATH);
   }
 
-  if (!Object.prototype.hasOwnProperty.call(fileContent.store, String(contextName))) {
+  if (!Object.hasOwn(fileContent.store, String(contextName))) {
     throw new ContextNotFoundError(contextName);
   }
 
