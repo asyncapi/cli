@@ -8,7 +8,7 @@ import { MissingContextFileError } from '@errors/context-error';
 import { ApplicationError } from '@errors/application-error';
 import { CLI_ERROR_CODES, type CliErrorCode } from '@errors/error-codes';
 import { fileFormat } from '@cli/internal/flags/format.flags';
-import { HttpsProxyAgent } from 'https-proxy-agent';
+import { ProxyAgent } from 'undici';
 import { logger } from '@utils/logger';
 import { getErrorMessage } from '@utils/error-handler';
 import {
@@ -97,6 +97,9 @@ export class Specification {
 
   static async fromURL(URLpath: string) {
     let response: Response;
+    let responseText: string;
+    let proxyAgent: ProxyAgent | undefined;
+    let bodyRead = false;
     const delimiter = '+';
     let targetUrl = URLpath;
     let proxyUrl = '';
@@ -114,14 +117,16 @@ export class Specification {
         throw urlLoadError(CLI_ERROR_CODES.URL_FETCH_FAILED, targetUrl, err);
       }
 
-      const fetchOptions: RequestInit & { agent?: HttpsProxyAgent<string> } = { method: 'GET' };
-
-      // If proxy URL is provided, create a proxy agent
+      // If proxy URL is provided, create an undici ProxyAgent dispatcher for fetch()
       if (proxyUrl) {
         try {
           new URL(proxyUrl);
-          const proxyAgent = new HttpsProxyAgent(proxyUrl);
-          fetchOptions.agent = proxyAgent;
+          proxyAgent = new ProxyAgent(proxyUrl);
+          // Cast avoids a minor type mismatch between undici's Dispatcher and @types/node's undici-types.
+          const fetchOptions = {
+            method: 'GET',
+            dispatcher: proxyAgent,
+          } as unknown as RequestInit;
           response = await fetch(targetUrl, fetchOptions);
         } catch (err: unknown) {
           logger.error(`Proxy connection error: ${getErrorMessage(err)}`);
@@ -146,15 +151,23 @@ export class Specification {
           statusText: response.statusText,
         });
       }
+
+      responseText = await response.text();
+      bodyRead = true;
     } catch (error: unknown) {
       logger.error(`Error loading spec from URL: ${getErrorMessage(error)}`);
       if (error instanceof ApplicationError) {
         throw error;
       }
       throw urlLoadError(classifyFetchError(error), targetUrl, error);
+    } finally {
+      if (proxyAgent) {
+        const cleanup = bodyRead ? proxyAgent.close() : proxyAgent.destroy();
+        await cleanup.catch(() => undefined);
+      }
     }
 
-    return new Specification(await response.text(), {
+    return new Specification(responseText, {
       fileURL: targetUrl,
     });
   }
