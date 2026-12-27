@@ -1,8 +1,11 @@
 import { expect } from 'chai';
 import sinon from 'sinon';
+import http from 'http';
+import net from 'net';
 import fs from 'fs';
 import os from 'os';
 import path from 'path';
+import { ProxyAgent } from 'undici';
 import { Specification } from '../../../src/domains/models/SpecificationFile';
 import { ApplicationError } from '../../../src/errors/application-error';
 import { ErrorLoadingSpec } from '../../../src/errors/specification-file';
@@ -150,6 +153,107 @@ describe('Specification loading errors', () => {
       fetchStub.rejects(new TypeError('fetch failed'));
       const err = await captureError(() => Specification.fromURL(`${TARGET}+http://localhost:2`));
       expectUrlError(err, 'PROXY_ERROR', 42);
+      const fetchOptions = fetchStub.firstCall.args[1];
+      expect(fetchOptions.dispatcher).to.be.instanceOf(ProxyAgent);
+      expect(fetchOptions).to.not.have.property('agent');
+    });
+  });
+
+  describe('fromURL() with real proxy routing', () => {
+    let targetServer: http.Server;
+    let proxyServer: http.Server;
+    let targetHits: number;
+    let proxyConnectTargets: string[];
+    let targetPort: number;
+    let proxyPort: number;
+
+    beforeEach(async () => {
+      sinon.stub(logger, 'error');
+      targetHits = 0;
+      proxyConnectTargets = [];
+
+      targetServer = http.createServer((req, res) => {
+        targetHits += 1;
+        if (req.url === '/missing.yml') {
+          res.writeHead(404, { 'Content-Type': 'text/plain' });
+          res.end('Not Found');
+          return;
+        }
+        res.writeHead(200, { 'Content-Type': 'text/yaml' });
+        res.end('asyncapi: \'2.6.0\'\ninfo:\n  title: ProxiedSpec\n  version: \'1.0.0\'\nchannels: {}\n');
+      });
+
+      proxyServer = http.createServer((_req, res) => {
+        res.writeHead(501, { 'Content-Type': 'text/plain' });
+        res.end('Not Implemented');
+      });
+      proxyServer.on('connect', (req, clientSocket, head) => {
+        const target = req.url ?? '';
+        proxyConnectTargets.push(target);
+        const separator = target.lastIndexOf(':');
+        const host = target.slice(0, separator);
+        const port = Number(target.slice(separator + 1));
+        const upstream = net.connect(port, host, () => {
+          clientSocket.write('HTTP/1.1 200 Connection Established\r\n\r\n');
+          if (head.length > 0) {
+            upstream.write(head);
+          }
+          upstream.pipe(clientSocket);
+          clientSocket.pipe(upstream);
+        });
+        upstream.on('error', () => {
+          clientSocket.destroy();
+        });
+        clientSocket.on('error', () => {
+          upstream.destroy();
+        });
+      });
+
+      await new Promise<void>((resolve) => targetServer.listen(0, '127.0.0.1', resolve));
+      await new Promise<void>((resolve) => proxyServer.listen(0, '127.0.0.1', resolve));
+      targetPort = (targetServer.address() as net.AddressInfo).port;
+      proxyPort = (proxyServer.address() as net.AddressInfo).port;
+    });
+
+    afterEach(async () => {
+      targetServer.closeAllConnections();
+      proxyServer.closeAllConnections();
+      await Promise.all([
+        new Promise<void>((resolve) => targetServer.close(() => resolve())),
+        new Promise<void>((resolve) => proxyServer.close(() => resolve())),
+      ]);
+    });
+
+    it('routes requests through the configured proxy server', async () => {
+      const targetUrl = `http://127.0.0.1:${targetPort}/spec.yml`;
+      const proxyUrl = `http://127.0.0.1:${proxyPort}`;
+      const spec = await Specification.fromURL(`${targetUrl}+${proxyUrl}`);
+      expect(spec.toJson().info.title).to.equal('ProxiedSpec');
+      expect(spec.getFileURL()).to.equal(targetUrl);
+      expect(proxyConnectTargets).to.deep.equal([`127.0.0.1:${targetPort}`]);
+      expect(targetHits).to.equal(1);
+    });
+
+    it('reports HTTP_RESPONSE_ERROR when a proxied target responds with 404', async () => {
+      const targetUrl = `http://127.0.0.1:${targetPort}/missing.yml`;
+      const proxyUrl = `http://127.0.0.1:${proxyPort}`;
+      const err = await captureError(() => Specification.fromURL(`${targetUrl}+${proxyUrl}`));
+      expect(err).to.be.instanceOf(ApplicationError);
+      expect(err.code).to.equal('HTTP_RESPONSE_ERROR');
+      expect(err.exitCode).to.equal(43);
+      expect(proxyConnectTargets).to.deep.equal([`127.0.0.1:${targetPort}`]);
+      expect(targetHits).to.equal(1);
+    });
+
+    it('fails with PROXY_ERROR instead of connecting directly when the proxy is unreachable', async () => {
+      const targetUrl = `http://127.0.0.1:${targetPort}/spec.yml`;
+      const err = await captureError(() =>
+        Specification.fromURL(`${targetUrl}+http://nonexistent-proxy.invalid:8080`),
+      );
+      expect(err).to.be.instanceOf(ApplicationError);
+      expect(err.code).to.equal('PROXY_ERROR');
+      expect(err.exitCode).to.equal(42);
+      expect(targetHits).to.equal(0);
     });
   });
 });
