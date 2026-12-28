@@ -1,4 +1,5 @@
 import path from 'path';
+import { readFileSync } from 'fs';
 import { expect, test } from '@oclif/test';
 
 import TestHelper from '../helpers/index';
@@ -268,6 +269,41 @@ describe('config:context, negative scenario', () => {
           expect(ctx.stderr).to.contain(
             `ContextError: Context file "${CONTEXT_FILE_PATH}" has wrong format.`
           );
+          done();
+        }
+      );
+  });
+});
+
+describe('config:context, negative scenario', () => {
+  before(() => {
+    // editContext reads the file before it can reject a name it does not hold.
+    testHelper.createDummyContextFile();
+  });
+
+  after(() => {
+    testHelper.deleteDummyContextFile();
+  });
+
+  describe('config:context:edit', () => {
+    test
+      .stderr()
+      .stdout()
+      .command([
+        'config:context:edit',
+        'typo-nonexistent',
+        './test/specification2.yml',
+      ])
+      .it(
+        'should fail when the context does not exist and leave the file unchanged',
+        (ctx, done) => {
+          expect(ctx.stdout).to.equals('');
+          expect(ctx.stderr).to.contain(
+            'ContextError: Context "typo-nonexistent" does not exist.'
+          );
+          const store = JSON.parse(readFileSync(CONTEXT_FILE_PATH, 'utf8'))
+            .store;
+          expect(store).to.not.have.property('typo-nonexistent');
           done();
         }
       );
