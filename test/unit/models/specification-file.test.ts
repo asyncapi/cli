@@ -3,7 +3,7 @@ import sinon from 'sinon';
 import fs from 'fs';
 import os from 'os';
 import path from 'path';
-import { Specification } from '../../../src/domains/models/SpecificationFile';
+import { Specification, retrieveFileFormat } from '../../../src/domains/models/SpecificationFile';
 import { ApplicationError } from '../../../src/errors/application-error';
 import { ErrorLoadingSpec } from '../../../src/errors/specification-file';
 import { logger } from '../../../src/utils/logger';
@@ -151,5 +151,20 @@ describe('Specification loading errors', () => {
       const err = await captureError(() => Specification.fromURL(`${TARGET}+http://localhost:2`));
       expectUrlError(err, 'PROXY_ERROR', 42);
     });
+  });
+});
+
+describe('retrieveFileFormat()', () => {
+  it('recognizes a YAML flow mapping as YAML', () => {
+    expect(retrieveFileFormat('{asyncapi: 3.0.0, info: {title: Test, version: 1.0.0}, channels: {}}'))
+      .to.equal('yaml');
+  });
+
+  it('continues to recognize a JSON object as JSON', () => {
+    expect(retrieveFileFormat(' {"asyncapi": "3.0.0"}')).to.equal('json');
+  });
+
+  it('rejects malformed flow mappings', () => {
+    expect(retrieveFileFormat('{asyncapi: [')).to.equal(undefined);
   });
 });

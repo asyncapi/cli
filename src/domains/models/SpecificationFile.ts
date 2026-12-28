@@ -415,8 +415,12 @@ async function detectSpecFile(): Promise<string | undefined> {
 export function retrieveFileFormat(content: string): fileFormat | undefined {
   try {
     if (content.trimStart()[0] === '{') {
-      JSON.parse(content);
-      return 'json';
+      try {
+        JSON.parse(content);
+        return 'json';
+      } catch {
+        // A YAML flow mapping can also start with a brace.
+      }
     }
     // below yaml.load is not a definitive way to determine if a file is yaml or not.
     // it is able to load .txt text files also.
