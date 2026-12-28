@@ -43,7 +43,7 @@ elif [[ -n "$CLI_VERSION" && ! "$CLI_VERSION" == "latest" ]]; then
   if [[ -z $(command -v -- asyncapi) ]]; then
     output=''
   else
-    output=$(asyncapi --version >/dev/null 2>&1)
+    output=$(asyncapi --version 2>/dev/null) || output=''
   fi
   # output @asyncapi/cli/1.1.1 linux-x64 node-v20.8.1
   version=$(echo "$output" | cut -d' ' -f1 | cut -d '/' -f3)
