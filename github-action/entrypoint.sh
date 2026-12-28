@@ -184,5 +184,6 @@ elif [[ $COMMAND == "convert" ]]; then
   handle_convert
 else
   echo -e "${RED}Invalid command:${NC}" "$COMMAND"
-  echo -e "${YELLOW}NOTE: Command can be either validate, optimize or generate.${NC}"
+  echo -e "${YELLOW}NOTE: Command can be validate, optimize, generate or convert; use custom_command for other commands.${NC}"
+  exit 1
 fi
