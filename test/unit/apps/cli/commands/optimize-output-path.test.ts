@@ -41,12 +41,18 @@ describe('optimizedOutputPath()', () => {
   });
 
   it('keeps a leading ./ instead of treating its dot as an extension', () => {
-    chaiExpect(optimizedOutputPath('./asyncapi', 'yaml')).to.equal('./asyncapi_optimized');
+    // path.format inserts path.sep, so build the expected value with path.sep
+    // to keep this green on Windows as well as POSIX.
+    chaiExpect(optimizedOutputPath('./asyncapi', 'yaml')).to.equal(`.${path.sep}asyncapi_optimized`);
   });
 
   it('ignores dots in parent directories', () => {
-    chaiExpect(optimizedOutputPath('v1.0/asyncapi', 'yaml')).to.equal('v1.0/asyncapi_optimized');
-    chaiExpect(optimizedOutputPath('v1.0/api.yaml', 'yaml')).to.equal('v1.0/api_optimized.yaml');
+    chaiExpect(optimizedOutputPath(path.join('v1.0', 'asyncapi'), 'yaml')).to.equal(
+      path.join('v1.0', 'asyncapi_optimized')
+    );
+    chaiExpect(optimizedOutputPath(path.join('v1.0', 'api.yaml'), 'yaml')).to.equal(
+      path.join('v1.0', 'api_optimized.yaml')
+    );
   });
 
   it('handles an extensionless file name', () => {
@@ -58,7 +64,9 @@ describe('optimizedOutputPath()', () => {
   });
 
   it('handles absolute paths', () => {
-    chaiExpect(optimizedOutputPath('/tmp/v1.2/spec.yaml', 'yaml')).to.equal('/tmp/v1.2/spec_optimized.yaml');
+    const absoluteSpec = path.join(tmpDir, 'v1.2', 'spec.yaml');
+    const absoluteExpected = path.join(tmpDir, 'v1.2', 'spec_optimized.yaml');
+    chaiExpect(optimizedOutputPath(absoluteSpec, 'yaml')).to.equal(absoluteExpected);
   });
 
   it('falls back to optimized-asyncapi when there is no file path', () => {
