@@ -1,6 +1,9 @@
 import { test } from '@oclif/test';
 import TestHelper from '../../helpers/index';
 import { expect } from '@oclif/test';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 
 const testHelper = new TestHelper();
 
@@ -66,4 +69,25 @@ describe('new', () => {
         done();
       });
   });
+});
+
+describe('new:file with an extensionless name in a dotted directory', () => {
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'new.file-'));
+  const fileName = path.join(directory, 'orders');
+  const expectedPath = `${fileName}.yaml`;
+
+  after(() => {
+    fs.rmSync(directory, { recursive: true, force: true });
+  });
+
+  test
+    .stdout()
+    .command(['new:file', '--no-tty', '--file-name', fileName, '--json'])
+    .it('appends the default YAML extension to the basename', (ctx) => {
+      const output = JSON.parse(ctx.stdout);
+      expect(output.status).to.equal('success');
+      expect(output.data.path).to.equal(expectedPath);
+      expect(output.data.format).to.equal('yaml');
+      expect(fs.readFileSync(expectedPath, 'utf8')).to.include('asyncapi:');
+    });
 });
