@@ -3,7 +3,7 @@ import Command from '@cli/internal/base';
 import inquirer from 'inquirer';
 import { start as startStudio, DEFAULT_PORT } from '@models/Studio';
 import { ensureStudio } from '@models/studio-installer';
-import { resolve } from 'path';
+import { basename, resolve } from 'path';
 import { load } from '@models/SpecificationFile';
 import { cyan } from 'picocolors';
 import { fileFlags } from '@cli/internal/flags/new/file.flags';
@@ -82,7 +82,7 @@ export default class NewFile extends Command {
           quiet: this.jsonEnabled(),
         });
         const started = await startStudio(
-          fileName,
+          createdFile.path,
           flags.port || DEFAULT_PORT,
           this.jsonEnabled(),
           studioPath,
@@ -111,7 +111,6 @@ export default class NewFile extends Command {
     }, warnings.length > 0 ? 'warning' : 'success');
   }
 
-  /* eslint-disable sonarjs/cognitive-complexity */
   async runInteractive() {
     // NOSONAR
     const { flags } = await this.parse(NewFile); // NOSONAR
@@ -194,7 +193,6 @@ export default class NewFile extends Command {
     selectedTemplate = selectedTemplate || default_template;
 
     const createdFile = await this.createAsyncapiFile(fileName, selectedTemplate);
-    fileName = fileName.includes('.') ? fileName : `${fileName}.yaml`;
     let studioStarted = false;
     let studio = null;
     if (openStudio) {
@@ -203,7 +201,7 @@ export default class NewFile extends Command {
         quiet: this.jsonEnabled(),
       });
       const started = await startStudio(
-        fileName,
+        createdFile.path,
         flags.port || DEFAULT_PORT,
         this.jsonEnabled(),
         studioPath,
@@ -230,7 +228,7 @@ export default class NewFile extends Command {
   async createAsyncapiFile(fileName: string, selectedTemplate: string) {
     let fileNameToWriteToDisk;
 
-    if (!fileName.includes('.')) {
+    if (!basename(fileName).includes('.')) {
       fileNameToWriteToDisk = `${fileName}.yaml`;
     } else {
       const extension = getSpecFileExtension(fileName);
