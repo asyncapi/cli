@@ -3,7 +3,7 @@ import sinon from 'sinon';
 import fs from 'fs';
 import os from 'os';
 import path from 'path';
-import { Specification } from '../../../src/domains/models/SpecificationFile';
+import { Specification, fileExists, load } from '../../../src/domains/models/SpecificationFile';
 import { ApplicationError } from '../../../src/errors/application-error';
 import { ErrorLoadingSpec } from '../../../src/errors/specification-file';
 import { logger } from '../../../src/utils/logger';
@@ -151,5 +151,34 @@ describe('Specification loading errors', () => {
       const err = await captureError(() => Specification.fromURL(`${TARGET}+http://localhost:2`));
       expectUrlError(err, 'PROXY_ERROR', 42);
     });
+  });
+});
+
+describe('Specification loading through symbolic links', () => {
+  it('loads a symbolic link to a specification file', async function (this: Mocha.Context) {
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'spec-symlink-'));
+    const target = path.join(tmpDir, 'target.yaml');
+    const link = path.join(tmpDir, 'linked.yaml');
+    const content = 'asyncapi: 3.0.0';
+
+    try {
+      fs.writeFileSync(target, content);
+
+      try {
+        fs.symlinkSync(target, link, 'file');
+      } catch (error: any) {
+        if (process.platform === 'win32' && error.code === 'EPERM') {
+          this.skip();
+        }
+        throw error;
+      }
+
+      expect(await fileExists(link)).to.equal(true);
+      const spec = await load(link);
+      expect(spec.text()).to.equal(content);
+      expect(spec.getFilePath()).to.equal(link);
+    } finally {
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
   });
 });

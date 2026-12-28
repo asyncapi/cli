@@ -15,7 +15,7 @@ import {
   getSpecFileExtension,
   isAllowedSpecExtension,
 } from '@utils/spec-file';
-const { readFile, lstat } = fs;
+const { readFile, stat } = fs;
 const allowedFileNames: string[] = [
   'asyncapi.json',
   'asyncapi.yml',
@@ -370,7 +370,7 @@ export async function isURL(urlpath: string): Promise<boolean> {
 
 export async function fileExists(name: string): Promise<boolean> {
   try {
-    if ((await lstat(name)).isFile()) {
+    if ((await stat(name)).isFile()) {
       return true;
     }
 
