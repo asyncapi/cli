@@ -135,6 +135,58 @@ describe('ConversionService', () => {
         expect(result.error).to.be.a('string');
       }
     });
+
+    it('should return an error for an empty document instead of throwing', async () => {
+      const specFile = new Specification('');
+      const options = {
+        format: 'openapi' as const,
+        perspective: 'client' as const
+      };
+
+      const result = await conversionService.convertDocument(specFile, options);
+
+      expect(result.success).to.equal(false);
+      expect(result.error).to.equal('Failed to parse document');
+    });
+
+    it('should return an error for a comment-only document instead of throwing', async () => {
+      const specFile = new Specification('# only a comment\n');
+      const options = {
+        format: 'openapi' as const,
+        perspective: 'client' as const
+      };
+
+      const result = await conversionService.convertDocument(specFile, options);
+
+      expect(result.success).to.equal(false);
+      expect(result.error).to.equal('Failed to parse document');
+    });
+
+    it('should return an error for an empty document when converting to AsyncAPI', async () => {
+      const specFile = new Specification('');
+      const options = {
+        format: 'asyncapi' as const,
+        'target-version': '3.1.0' as AsyncAPIConvertVersion
+      };
+
+      const result = await conversionService.convertDocument(specFile, options);
+
+      expect(result.success).to.equal(false);
+      expect(result.error).to.equal('Failed to parse document');
+    });
+
+    it('should return an error for a comment-only document when converting to AsyncAPI', async () => {
+      const specFile = new Specification('# only a comment\n');
+      const options = {
+        format: 'asyncapi' as const,
+        'target-version': '3.1.0' as AsyncAPIConvertVersion
+      };
+
+      const result = await conversionService.convertDocument(specFile, options);
+
+      expect(result.success).to.equal(false);
+      expect(result.error).to.equal('Failed to parse document');
+    });
   });
 
   describe('handleLogging()', () => {

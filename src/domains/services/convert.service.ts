@@ -22,6 +22,10 @@ export class ConversionService extends BaseService {
     options: ConversionOptions,
   ): Promise<ServiceResult<ConversionResult>> {
     let convertedDocument: string;
+    const sourceDocument = specFile.toJson();
+    if (!sourceDocument || typeof sourceDocument !== 'object') {
+      return this.createErrorResult('Failed to parse document');
+    }
     switch (options.format) {
     case 'asyncapi':
       convertedDocument = convert(
@@ -29,15 +33,16 @@ export class ConversionService extends BaseService {
         options['target-version'] || '3.1.0',
       );
       break;
-    case 'openapi':
+    case 'openapi': {
       convertedDocument = convertOpenAPI(
         specFile.text() ?? '',
-          specFile.toJson().openapi as OpenAPIConvertVersion,
-          {
-            perspective: options.perspective,
-          },
+        sourceDocument.openapi as OpenAPIConvertVersion,
+        {
+          perspective: options.perspective,
+        },
       );
       break;
+    }
     default:
       return this.createErrorResult(
         `Unsupported conversion format: ${options.format}`,

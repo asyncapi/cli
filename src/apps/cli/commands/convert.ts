@@ -123,7 +123,7 @@ export default class Convert extends Command {
     if (isTypedDomainError(err)) {
       throw err;
     }
-    if (this.specFile?.toJson().asyncapi > (targetVersion ?? '')) {
+    if (this.specFile?.toJson()?.asyncapi > (targetVersion ?? '')) {
       throw Object.assign(
         new ApplicationError(
           CLI_ERROR_CODES.CONVERSION_DOWNGRADE_UNSUPPORTED,
