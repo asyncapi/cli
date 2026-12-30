@@ -1,6 +1,6 @@
 import path from 'path';
 import { expect } from 'chai';
-import { getExamplesJsonPath } from '../../../../../src/apps/cli/commands/new/file';
+import { getExamplesJsonPath } from '../../../../../../src/apps/cli/commands/new/file';
 
 describe('new:file examples path', () => {
   it('should resolve examples.json from the package root, not from the compiled command directory', () => {
