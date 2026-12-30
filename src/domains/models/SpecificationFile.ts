@@ -328,9 +328,11 @@ export async function load(
 
     return await loadFromContext();
   } catch (e) {
-    const autoDetectedSpecFile = await detectSpecFile();
-    if (autoDetectedSpecFile) {
-      return Specification.fromFile(autoDetectedSpecFile);
+    if (!filePathOrContextName) {
+      const autoDetectedSpecFile = await detectSpecFile();
+      if (autoDetectedSpecFile) {
+        return Specification.fromFile(autoDetectedSpecFile);
+      }
     }
 
     if (e instanceof MissingContextFileError) {
