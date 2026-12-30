@@ -3,7 +3,7 @@ import sinon from 'sinon';
 import fs from 'fs';
 import os from 'os';
 import path from 'path';
-import { Specification } from '../../../src/domains/models/SpecificationFile';
+import { Specification, load } from '../../../src/domains/models/SpecificationFile';
 import { ApplicationError } from '../../../src/errors/application-error';
 import { ErrorLoadingSpec } from '../../../src/errors/specification-file';
 import { logger } from '../../../src/utils/logger';
@@ -150,6 +150,31 @@ describe('Specification loading errors', () => {
       fetchStub.rejects(new TypeError('fetch failed'));
       const err = await captureError(() => Specification.fromURL(`${TARGET}+http://localhost:2`));
       expectUrlError(err, 'PROXY_ERROR', 42);
+    });
+  });
+
+  describe('load()', () => {
+    let tmpDir: string;
+    let originalCwd: string;
+    beforeEach(() => {
+      tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'spec-load-test-'));
+      fs.writeFileSync(path.join(tmpDir, 'asyncapi.yaml'), 'asyncapi: 3.0.0\ninfo:\n  title: Test\n  version: 1.0.0\n');
+      originalCwd = process.cwd();
+      process.chdir(tmpDir);
+    });
+    afterEach(() => {
+      process.chdir(originalCwd);
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    });
+
+    it('does not fall back to ./asyncapi.yaml for an explicit missing path', async () => {
+      const err = await captureError(() => load('./definitely-missing.yaml'));
+      expect(err).to.not.equal(undefined);
+    });
+
+    it('still auto-detects ./asyncapi.yaml when no path is given', async () => {
+      const spec = await load();
+      expect(spec).to.not.equal(undefined);
     });
   });
 });
