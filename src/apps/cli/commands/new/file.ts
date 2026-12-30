@@ -121,7 +121,7 @@ export default class NewFile extends Command {
     let fileName = flags['file-name'];
     let selectedTemplate = flags['example'];
     let openStudio = flags.studio;
-    let examples = [];
+    let examples: IExample[] = [];
 
     const questions = [];
 
