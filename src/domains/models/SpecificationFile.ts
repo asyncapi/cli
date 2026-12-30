@@ -301,31 +301,31 @@ export async function load(
   loadType?: LoadType,
 ): Promise<Specification> {
   // NOSONAR
-  try {
-    if (filePathOrContextName) {
-      if (loadType?.file) {
-        return Specification.fromFile(filePathOrContextName);
-      }
-      if (loadType?.context) {
-        return loadFromContext(filePathOrContextName);
-      }
-      if (loadType?.url) {
-        return Specification.fromURL(filePathOrContextName);
-      }
-
-      const type = await nameType(filePathOrContextName);
-      if (type === TYPE_CONTEXT_NAME) {
-        return loadFromContext(filePathOrContextName);
-      }
-
-      if (type === TYPE_URL) {
-        return Specification.fromURL(filePathOrContextName);
-      }
-      await fileExists(filePathOrContextName);
-
+  if (filePathOrContextName) {
+    if (loadType?.file) {
       return Specification.fromFile(filePathOrContextName);
     }
+    if (loadType?.context) {
+      return loadFromContext(filePathOrContextName);
+    }
+    if (loadType?.url) {
+      return Specification.fromURL(filePathOrContextName);
+    }
 
+    const type = await nameType(filePathOrContextName);
+    if (type === TYPE_CONTEXT_NAME) {
+      return loadFromContext(filePathOrContextName);
+    }
+
+    if (type === TYPE_URL) {
+      return Specification.fromURL(filePathOrContextName);
+    }
+    await fileExists(filePathOrContextName);
+
+    return Specification.fromFile(filePathOrContextName);
+  }
+
+  try {
     return await loadFromContext();
   } catch (e) {
     const autoDetectedSpecFile = await detectSpecFile();

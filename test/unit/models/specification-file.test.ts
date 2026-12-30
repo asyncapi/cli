@@ -3,8 +3,10 @@ import sinon from 'sinon';
 import fs from 'fs';
 import os from 'os';
 import path from 'path';
-import { Specification } from '../../../src/domains/models/SpecificationFile';
+import { Specification, load } from '../../../src/domains/models/SpecificationFile';
+import * as contextModule from '../../../src/domains/models/Context';
 import { ApplicationError } from '../../../src/errors/application-error';
+import { ContextNotFoundError, MissingContextFileError } from '../../../src/errors/context-error';
 import { ErrorLoadingSpec } from '../../../src/errors/specification-file';
 import { logger } from '../../../src/utils/logger';
 
@@ -150,6 +152,94 @@ describe('Specification loading errors', () => {
       fetchStub.rejects(new TypeError('fetch failed'));
       const err = await captureError(() => Specification.fromURL(`${TARGET}+http://localhost:2`));
       expectUrlError(err, 'PROXY_ERROR', 42);
+    });
+  });
+
+  describe('load()', () => {
+    let tmpDir: string;
+    let originalCwd: string;
+    let loadContextStub: sinon.SinonStub;
+    const localSpecContent = 'asyncapi: 3.0.0\ninfo:\n  title: Local\n  version: 1.0.0\n';
+
+    beforeEach(() => {
+      tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'spec-load-test-'));
+      fs.writeFileSync(path.join(tmpDir, 'asyncapi.yaml'), localSpecContent);
+      originalCwd = process.cwd();
+      process.chdir(tmpDir);
+      loadContextStub = sinon.stub(contextModule, 'loadContext');
+    });
+
+    afterEach(() => {
+      process.chdir(originalCwd);
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    });
+
+    it('throws ErrorLoadingSpec instead of falling back to ./asyncapi.yaml for an explicit missing relative path', async () => {
+      const err = await captureError(() => load('./definitely-missing.yaml'));
+      expect(err).to.be.instanceOf(ErrorLoadingSpec);
+      expect(err.name).to.equal(FILE_NAME);
+      expect(err.message).to.equal('./definitely-missing.yaml file does not exist.');
+      expect(loadContextStub.called).to.equal(false);
+    });
+
+    it('throws ErrorLoadingSpec instead of falling back when loadType.file is set', async () => {
+      const err = await captureError(() => load('missing.yaml', { file: true }));
+      expect(err).to.be.instanceOf(ErrorLoadingSpec);
+      expect(err.name).to.equal(FILE_NAME);
+      expect(err.message).to.equal('missing.yaml file does not exist.');
+      expect(loadContextStub.called).to.equal(false);
+    });
+
+    it('throws ContextNotFoundError instead of falling back for a missing bare filename', async () => {
+      loadContextStub.rejects(new ContextNotFoundError('typo.yaml'));
+      const err = await captureError(() => load('typo.yaml'));
+      expect(err).to.be.instanceOf(ContextNotFoundError);
+      expect(err.message).to.equal('Context "typo.yaml" does not exist.');
+      expect(loadContextStub.calledOnceWithExactly('typo.yaml')).to.equal(true);
+    });
+
+    it('throws ContextNotFoundError instead of falling back when loadType.context is set', async () => {
+      loadContextStub.rejects(new ContextNotFoundError('missing-ctx'));
+      const err = await captureError(() => load('missing-ctx', { context: true }));
+      expect(err).to.be.instanceOf(ContextNotFoundError);
+      expect(err.message).to.equal('Context "missing-ctx" does not exist.');
+      expect(loadContextStub.calledOnceWithExactly('missing-ctx')).to.equal(true);
+    });
+
+    it('throws ErrorLoadingSpec instead of falling back to ./asyncapi.yaml when context file is missing for an explicit context', async () => {
+      loadContextStub.rejects(new MissingContextFileError());
+      const err = await captureError(() => load('missing-ctx', { context: true }));
+      expect(err).to.be.instanceOf(ErrorLoadingSpec);
+      expect(err.name).to.equal('error locating AsyncAPI document');
+      expect(loadContextStub.calledOnceWithExactly('missing-ctx')).to.equal(true);
+    });
+
+    it('throws HTTP_RESPONSE_ERROR instead of falling back when loadType.url fails', async () => {
+      const fetchStub = sinon.stub(globalThis, 'fetch').resolves(new Response('nope', { status: 404, statusText: 'Not Found' }));
+      sinon.stub(logger, 'error');
+      const err = await captureError(() => load(TARGET, { url: true }));
+      expect(err).to.be.instanceOf(ApplicationError);
+      expect(err.code).to.equal('HTTP_RESPONSE_ERROR');
+      expect(err.exitCode).to.equal(43);
+      expect(fetchStub.calledOnce).to.equal(true);
+      expect(loadContextStub.called).to.equal(false);
+    });
+
+    it('auto-detects ./asyncapi.yaml when no argument is provided and no context file exists', async () => {
+      loadContextStub.rejects(new MissingContextFileError());
+      const spec = await load();
+      expect(spec.getKind()).to.equal('file');
+      expect(spec.getFilePath()).to.equal('asyncapi.yaml');
+      expect(spec.text()).to.equal(localSpecContent);
+      expect(loadContextStub.calledOnceWithExactly(undefined)).to.equal(true);
+    });
+
+    it('throws ErrorLoadingSpec when no argument is provided and neither context nor local spec exists', async () => {
+      fs.unlinkSync(path.join(tmpDir, 'asyncapi.yaml'));
+      loadContextStub.rejects(new MissingContextFileError());
+      const err = await captureError(() => load());
+      expect(err).to.be.instanceOf(ErrorLoadingSpec);
+      expect(err.name).to.equal('error locating AsyncAPI document');
     });
   });
 });
