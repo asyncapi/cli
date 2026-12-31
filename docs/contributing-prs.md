@@ -8,7 +8,7 @@ weight: 50
 ## Getting Started
 
 1. **Open an issue first** (unless it's a trivial fix)
-2. **Set up environment** — Follow [DEVELOPMENT.md](../DEVELOPMENT.md)
+2. **Set up environment** — Follow [DEVELOPMENT.md](https://github.com/asyncapi/cli/blob/master/DEVELOPMENT.md)
 3. **Create a branch** — Use prefixes: `feat/`, `fix/`, `docs/`, `refactor/`, `test/`, `chore/`
 
 ---
