@@ -6,6 +6,7 @@ import { Specification } from '@models/SpecificationFile';
 import { bundleFlags } from '@cli/internal/flags/bundle.flags';
 import { ApplicationError } from '@errors/application-error';
 import { CLI_ERROR_CODES } from '@errors/error-codes';
+import { getSpecFileExtension, isAllowedSpecExtension } from '@utils/spec-file';
 
 const { writeFile } = promises;
 
@@ -85,7 +86,7 @@ function validateBundleInputs(inputs: string[], output: string | undefined): voi
       'At least one AsyncAPI document is required.',
     );
   }
-  if (output && !['.json', '.yaml', '.yml'].includes(path.extname(output))) {
+  if (output && !isAllowedSpecExtension(getSpecFileExtension(output))) {
     throw new ApplicationError(
       CLI_ERROR_CODES.FILE_EXTENSION_UNSUPPORTED,
       'Bundle output must use a .json, .yaml, or .yml extension.',
@@ -119,7 +120,7 @@ async function runBundler(
 
 /** Output file format; the extension was already validated as .json/.yaml/.yml. */
 function bundleFormat(fileName: string): BundleFormat {
-  return path.extname(fileName) === '.json' ? 'json' : 'yaml';
+  return getSpecFileExtension(fileName) === 'json' ? 'json' : 'yaml';
 }
 
 /** Printed format: YAML only for YAML inputs, JSON for everything else. */

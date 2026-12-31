@@ -97,3 +97,24 @@ describe('bundle, with spec v3', () => {
     });
 });
 
+describe('bundle with mixed-case output extensions', () => {
+  const outputFile = './test/integration/bundle/final-uppercase.JSON';
+
+  after(() => {
+    fs.rmSync(outputFile, { force: true });
+  });
+
+  test
+    .stdout()
+    .command([
+      'bundle', './test/integration/bundle/first-asyncapi.yaml',
+      '--output', outputFile, '--json',
+    ])
+    .it('writes JSON for an uppercase .JSON extension', (ctx) => {
+      const output = JSON.parse(ctx.stdout);
+      expect(output.status).to.equal('success');
+      expect(output.data.output.format).to.equal('json');
+      const document = JSON.parse(fs.readFileSync(outputFile, 'utf8'));
+      expect(document.asyncapi).to.be.a('string');
+    });
+});
