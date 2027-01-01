@@ -5,6 +5,8 @@ import sinon from 'sinon';
 
 const asyncapiv3 = './test/fixtures/specification-v3.yml';
 const asyncapiv3Diff = './test/fixtures/specification-v3-diff.yml';
+const asyncapiv3Circular = './test/fixtures/specification-v3-circular.yml';
+const asyncapiv3CircularDiff = './test/fixtures/specification-v3-circular-diff.yml';
 const asyncapiv2 = './test/fixtures/specification.yml';
 const noChangesJson = '"{\\n  \\"changes\\": []\\n}\\n"';
 const breakingChangesJson = '"[\\n  {\\n    \\"action\\": \\"edit\\",\\n    \\"path\\": \\"/servers/mosquitto/protocol\\",\\n    \\"before\\": \\"mqtt\\",\\n    \\"after\\": \\"http\\",\\n    \\"type\\": \\"breaking\\"\\n  },\\n  {\\n    \\"action\\": \\"edit\\",\\n    \\"path\\": \\"/servers/mosquitto/url\\",\\n    \\"before\\": \\"mqtt://test.mosquitto.org\\",\\n    \\"after\\": \\"http://test.mosquitto.org\\",\\n    \\"type\\": \\"breaking\\"\\n  }\\n]\\n"';
@@ -68,6 +70,29 @@ describe('diff', () => {
         expect(JSON.stringify(ctx.stdout)).to.equal(commonJsonOutputV3);
         expect(ctx.stderr).to.equal('');
         done();
+      });
+  });
+  describe('with documents that contain circular references', () => {
+    test
+      .stderr()
+      .stdout()
+      .command(['diff', asyncapiv3Circular, asyncapiv3Circular, '--format=json'])
+      .it('reports no changes for identical documents', (ctx) => {
+        expect(JSON.stringify(ctx.stdout)).to.equal(noChangesJson);
+        expect(ctx.stderr).to.equal('');
+      });
+
+    test
+      .stderr()
+      .stdout()
+      .command(['diff', asyncapiv3Circular, asyncapiv3CircularDiff, '--no-error', '--format=json'])
+      .it('reports a change inside a recursive schema', (ctx) => {
+        const { changes } = JSON.parse(ctx.stdout);
+        const change = changes.find(
+          ({ path }: { path: string }) => path === '/components/schemas/filters/items/anyOf/1/type'
+        );
+        expect(change).to.include({ action: 'edit', before: 'string', after: 'number' });
+        expect(ctx.stderr).to.equal('');
       });
   });
   describe('with file paths, and there are no difference between the files', () => {

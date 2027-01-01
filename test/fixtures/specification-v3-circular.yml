@@ -1,0 +1,30 @@
+asyncapi: 3.1.0
+info:
+  title: Testing
+  version: 1.0.0
+channels:
+  my_entity_created:
+    messages:
+      entity-created:
+        payload:
+          $ref: '#/components/schemas/entity-created'
+operations:
+  my_entity_created:
+    action: send
+    channel:
+      $ref: '#/channels/my_entity_created'
+components:
+  schemas:
+    filters:
+      type: array
+      items:
+        anyOf:
+          - $ref: '#/components/schemas/filters'
+          - type: string
+    entity-created:
+      type: object
+      properties:
+        filters:
+          type: array
+          items:
+            $ref: '#/components/schemas/filters'
