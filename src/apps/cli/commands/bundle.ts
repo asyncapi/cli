@@ -7,7 +7,7 @@ import { bundleFlags } from '@cli/internal/flags/bundle.flags';
 import { ApplicationError } from '@errors/application-error';
 import { CLI_ERROR_CODES } from '@errors/error-codes';
 
-const { writeFile } = promises;
+const { mkdir, writeFile } = promises;
 
 // @asyncapi/bundler does not export its Document class, so derive the type from bundle().
 type Document = Awaited<ReturnType<typeof bundle>>;
@@ -44,6 +44,7 @@ export default class Bundle extends Command {
     // Printed output follows the first input's extension; written output follows the target's.
     const format = output ? bundleFormat(output) : printFormat(inputs[0]);
     if (resolvedOutput) {
+      await mkdir(path.dirname(resolvedOutput), { recursive: true });
       await writeFile(resolvedOutput, serialize(document, format), { encoding: 'utf-8' });
       this.log(`Check out your shiny new bundled files at ${output}`);
     } else {
