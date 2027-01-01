@@ -50,11 +50,13 @@ export default class Analytics extends Command {
           warnings: [],
         });
       }
-      await writeFile(
-        analyticsConfigFile,
-        JSON.stringify(analyticsConfigFileContent),
-        { encoding: 'utf8' },
-      );
+      if (flags.disable || flags.enable) {
+        await writeFile(
+          analyticsConfigFile,
+          JSON.stringify(analyticsConfigFileContent),
+          { encoding: 'utf8' },
+        );
+      }
 
       if (flags.status) {
         if (analyticsConfigFileContent.analyticsEnabled === 'true') {

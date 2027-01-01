@@ -1,5 +1,6 @@
 import { expect, test } from '@oclif/test';
 import { fileCleanup } from '../../helpers/index';
+import fs from 'node:fs';
 
 const analyticsConfigFilePath = './test/fixtures/.asyncapi-analytics';
 
@@ -45,6 +46,29 @@ describe('config:analytics', () => {
         expect(ctx.stdout).to.equal('\nPlease append the --disable flag to the command if you prefer to disable analytics, or use the --enable flag if you want to enable analytics again. To check the current analytics status, use the --status flag.\n\n');
         expect(ctx.stderr).to.equal('');
         done();
+      });
+  });
+
+  describe('with an existing analytics configuration', () => {
+    const content = JSON.stringify({
+      analyticsEnabled: 'false',
+      infoMessageShown: 'true',
+      userID: 'test-user',
+    }, null, 2);
+
+    beforeEach(() => {
+      fs.writeFileSync(analyticsConfigFilePath, content, 'utf8');
+    });
+
+    test
+      .stdout()
+      .command(['config:analytics', '--status', '--json'])
+      .it('does not rewrite an existing configuration when checking status', (ctx) => {
+        const output = JSON.parse(ctx.stdout);
+        expect(output.status).to.equal('success');
+        expect(output.data.enabled).to.equal(false);
+        expect(output.data.changed).to.equal(false);
+        expect(fs.readFileSync(analyticsConfigFilePath, 'utf8')).to.equal(content);
       });
   });
 
