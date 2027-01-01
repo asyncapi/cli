@@ -21,7 +21,8 @@ COMMAND="$2"
 FILEPATH="$workdir/$3" # Absolute path to the AsyncAPI file
 TEMPLATE="$4"
 LANGUAGE="$5"
-OUTPUT="$workdir/$6" # Absolute path to the output directory
+OUTPUT_ARGUMENT="$6"
+OUTPUT="$workdir/$OUTPUT_ARGUMENT" # Absolute path to the output directory
 PARAMETERS="$7"
 CUSTOM_COMMAND="$8"
 
@@ -157,7 +158,7 @@ handle_convert () {
     exit 1
   fi
 
-  if [[ -z "$OUTPUT" ]]; then
+  if [[ -z "$OUTPUT_ARGUMENT" ]]; then
     echo -e "${BLUE}Executing command:${NC}" "asyncapi convert $FILEPATH $PARAMETERS"
     eval "asyncapi convert $FILEPATH $PARAMETERS"
   else
