@@ -1,5 +1,6 @@
 import { expect, test } from '@oclif/test';
 import fs from 'fs';
+import os from 'os';
 import path from 'path';
 import { fileCleanup } from '../../helpers/index';
 
@@ -80,6 +81,35 @@ describe('bundle', () => {
         expect(validateGeneratedSpec('test/integration/bundle/final-asyncapi.yaml', spec));
         fileCleanup('./test/integration/bundle/final.yaml');
         done();
+      });
+  });
+
+  describe('when output parent directory does not exist', () => {
+    const tmpDir = path.join(os.tmpdir(), `asyncapi-bundle-nested-${process.pid}-${Date.now()}`);
+    const nestedOutput = path.join(tmpDir, 'nested', 'dir', 'output.yaml');
+
+    beforeEach(() => {
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    });
+
+    afterEach(() => {
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    });
+
+    test
+      .stdout()
+      .command([
+        'bundle', './test/integration/bundle/first-asyncapi.yaml',
+        `--output=${nestedOutput}`,
+      ])
+      .it('should create missing parent directories and write bundled output', (ctx) => {
+        expect(ctx.stdout).to.contain(
+          `Check out your shiny new bundled files at ${nestedOutput}`
+        );
+        expect(fs.existsSync(nestedOutput)).to.equal(true);
+        const content = fs.readFileSync(nestedOutput, { encoding: 'utf-8' });
+        expect(content).to.contain('asyncapi: 2.6.0');
+        expect(content).to.contain('title: Account Service');
       });
   });
 });
