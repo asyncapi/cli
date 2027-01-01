@@ -10,7 +10,7 @@ YELLOW='\033[0;33m'
 BLUE='\033[0;34m'
 RED='\033[0;31m'
 
-if [[ -z "$GITHUB_WORKSPACE" ]]; then
+if [[ -z "${GITHUB_WORKSPACE:-}" ]]; then
   workdir=$(pwd)
 else
   workdir="$GITHUB_WORKSPACE"
@@ -66,7 +66,7 @@ echo -e "${BLUE}AsyncAPI CLI version:${NC}" "$(asyncapi --version)"
 
 echo -e "${GREEN}Executing AsyncAPI CLI...${NC}"
 
-git config --global --add safe.directory "$GITHUB_WORKSPACE"
+git config --global --add safe.directory "$workdir"
 
 if [[ -n "$CUSTOM_COMMAND" ]]; then
   echo "::group::Debug information" 
