@@ -31,12 +31,12 @@ if [[ -f "$workdir/bin/run" ]]; then
   echo -e "${BLUE}Running in developer environment...${NC}"
   echo -e "${BLUE}Setting alias for asyncapi:${NC}" "$workdir/bin/run"
   shopt -s expand_aliases
-  alias asyncapi="$workdir/bin/run"
+  alias asyncapi="$(printf '%q' "$workdir/bin/run")"
 elif [[ -f "$workdir/../bin/run" ]]; then
   echo -e "${BLUE}Running in developer environment...${NC}"
   echo -e "${BLUE}Setting alias for asyncapi:${NC}" "$workdir/../bin/run"
   shopt -s expand_aliases
-  alias asyncapi="$workdir/../bin/run"
+  alias asyncapi="$(printf '%q' "$workdir/../bin/run")"
 elif [[ -n "$CLI_VERSION" && ! "$CLI_VERSION" == "latest" ]]; then
   echo -e "${BLUE}CLI version:${NC}" "$CLI_VERSION"
   # Check if the CLI version is already installed or not
@@ -90,6 +90,11 @@ handle_file_error () {
   echo -e "skipping...\n"
 }
 
+# Quote the fixed arguments while retaining the existing shell-quoted parameters input.
+run_cli () {
+  eval 'asyncapi "$@"' "$PARAMETERS"
+}
+
 handle_validate () {
   echo -e "${BLUE}Validating AsyncAPI file...${NC}"
   echo "::group::Debug information"
@@ -100,7 +105,7 @@ handle_validate () {
   fi
 
   echo -e "${BLUE}Executing command:${NC}" "asyncapi validate $FILEPATH $PARAMETERS"
-  eval "asyncapi validate $FILEPATH $PARAMETERS"
+  run_cli validate "$FILEPATH"
   echo "::endgroup::"
 }
 
@@ -114,7 +119,7 @@ handle_optimize () {
   fi
 
   echo -e "${BLUE}Executing command:${NC}" "asyncapi optimize $FILEPATH $PARAMETERS"
-  eval "asyncapi optimize $FILEPATH $PARAMETERS"
+  run_cli optimize "$FILEPATH"
   echo "::endgroup::"
 }
 
@@ -137,10 +142,10 @@ handle_generate () {
   echo "::group::Debug information"
   if [[ -n "$LANGUAGE" ]]; then
     echo -e "${BLUE}Executing command:${NC}" "asyncapi generate models $LANGUAGE $FILEPATH -o $OUTPUT $PARAMETERS"
-    eval "asyncapi generate models $LANGUAGE $FILEPATH -o $OUTPUT $PARAMETERS"
+    run_cli generate models "$LANGUAGE" "$FILEPATH" -o "$OUTPUT"
   elif [[ -n "$TEMPLATE" ]]; then
     echo -e "${BLUE}Executing command:${NC}" "asyncapi generate fromTemplate $FILEPATH $TEMPLATE -o $OUTPUT $PARAMETERS"
-    eval "asyncapi generate fromTemplate $FILEPATH $TEMPLATE -o $OUTPUT $PARAMETERS"  
+    run_cli generate fromTemplate "$FILEPATH" "$TEMPLATE" -o "$OUTPUT"
   else
     echo -e "${RED}Invalid configuration:${NC} Either language or template must be specified."
     exit 1
@@ -159,7 +164,7 @@ handle_convert () {
 
   if [[ -z "$OUTPUT" ]]; then
     echo -e "${BLUE}Executing command:${NC}" "asyncapi convert $FILEPATH $PARAMETERS"
-    eval "asyncapi convert $FILEPATH $PARAMETERS"
+    run_cli convert "$FILEPATH"
   else
     # Create the output directory if it doesn't exist
     output_dir=$(dirname "$OUTPUT")
@@ -170,7 +175,7 @@ handle_convert () {
     fi
 
     echo -e "${BLUE}Executing command:${NC}" "asyncapi convert $FILEPATH -o $OUTPUT $PARAMETERS"
-    eval "asyncapi convert $FILEPATH -o $OUTPUT $PARAMETERS"
+    run_cli convert "$FILEPATH" -o "$OUTPUT"
   fi
 }
 
