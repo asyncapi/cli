@@ -63,11 +63,9 @@ describe('calculateScore()', () => {
     expect(score).to.equal(100);
   });
 
-  it('should return 60 for undefined document (due to !undefined evaluating as true for servers/channels)', async () => {
-    // Note: This is a known quirk - optional chaining with negation means
-    // !document?.servers().isEmpty() === !undefined === true
+  it('should return 0 for undefined document', async () => {
     const score = await calculateScore(undefined);
-    expect(score).to.equal(60);
+    expect(score).to.equal(0);
   });
 
   it('should return 40 for document with description and license', async () => {
