@@ -23,10 +23,10 @@ export function isValidGitHubBlobUrl(url: string): boolean {
  * Parses a GitHub blob URL into owner, repo, and path segments after /blob/.
  */
 export function parseGitHubBlobUrl(url: string): GitHubBlobUrlParts | null {
-  const urlWithoutFragment = url.split('#')[0];
+  const urlWithoutQueryOrFragment = url.split(/[?#]/)[0];
   const githubWebPattern =
     /^https:\/\/github\.com\/([^/]+)\/([^/]+)\/blob\/(.+)$/;
-  const match = urlWithoutFragment.match(githubWebPattern);
+  const match = urlWithoutQueryOrFragment.match(githubWebPattern);
 
   if (!match) {
     return null;
