@@ -60,6 +60,14 @@ describe('github-url utilities', () => {
 
       expect(parsed?.segments).to.deep.equal(['main', 'spec.yaml']);
     });
+
+    it('should ignore URL query strings', () => {
+      const parsed = parseGitHubBlobUrl(
+        'https://github.com/org/repo/blob/main/spec.yaml?plain=1#L10',
+      );
+
+      expect(parsed?.segments).to.deep.equal(['main', 'spec.yaml']);
+    });
   });
 
   describe('buildGitHubContentsApiUrl()', () => {
