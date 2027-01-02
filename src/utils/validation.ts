@@ -69,9 +69,9 @@ export function validatePort(
     };
   }
 
-  const portNum = typeof port === 'string' ? parseInt(port, 10) : port;
+  const portNum = typeof port === 'string' ? Number(port.trim()) : port;
 
-  if (isNaN(portNum) || portNum < 1 || portNum > 65535) {
+  if (!Number.isInteger(portNum) || portNum < 1 || portNum > 65535) {
     return {
       valid: false,
       error: `${fieldName} must be a valid port number (1-65535)`,
